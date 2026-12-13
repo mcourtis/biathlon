@@ -6,6 +6,8 @@ import json
 import os
 import re
 import socket
+import threading
+from http.client import IncompleteRead
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin
@@ -25,27 +27,37 @@ REQUEST_HEADERS = {
     ),
     "Referer": SITE_URL,
 }
-SCRIPT_SRC_RE = re.compile(
-    r"<script[^>]*\ssrc=[\"']?([^\"'\s>]+\.js)", re.IGNORECASE
-)
+SCRIPT_SRC_RE = re.compile(r"<script[^>]*\ssrc=[\"']?([^\"'\s>]+\.js)", re.IGNORECASE)
 API_KEY_RE = re.compile(r"ApiKey\s*=\s*[\"']([0-9a-fA-F-]{36})[\"']")
 _api_key = os.environ.get(API_KEY_ENV)
+_api_key_lock = threading.Lock()
 
 
 class BiathlonError(Exception):
     """Raised when the remote API call fails."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 def _request(url: str, headers: dict[str, str] | None = None) -> bytes:
     """Fetch a URL and return its response body."""
     request = Request(url, headers=headers or REQUEST_HEADERS)
     try:
-        with urlopen(request, timeout=TIMEOUT) as resp:  # noqa: S310 - trusted domain
+        with urlopen(request, timeout=TIMEOUT) as resp:
             if resp.status != 200:
-                raise BiathlonError(f"Request failed: {resp.status} {resp.reason}")
-            return resp.read()
+                raise BiathlonError(
+                    f"Request failed: {resp.status} {resp.reason}", status=resp.status
+                )
+            try:
+                return resp.read()
+            except IncompleteRead as exc:
+                raise BiathlonError("Incomplete response body") from exc
     except HTTPError as exc:
-        raise BiathlonError(f"Request failed: {exc.code} {exc.reason}") from exc
+        raise BiathlonError(
+            f"Request failed: {exc.code} {exc.reason}", status=exc.code
+        ) from exc
     except URLError as exc:
         raise BiathlonError(f"Network error: {exc.reason}") from exc
     except socket.timeout as exc:
@@ -82,23 +94,32 @@ def _fetch_api_payload(path: str) -> bytes:
     global _api_key
     url = f"{API_BASE}/{path}"
 
-    def request_with_key() -> bytes:
+    def request_with_key(key: str | None) -> bytes:
         headers = dict(REQUEST_HEADERS)
-        if _api_key:
-            headers["apikey"] = _api_key
+        if key:
+            headers["apikey"] = key
         return _request(url, headers)
 
+    request_key = _api_key
     try:
-        return request_with_key()
+        return request_with_key(request_key)
     except BiathlonError as exc:
-        if "401 Unauthorized" not in str(exc):
+        if exc.status != 401:
             raise
 
-    _api_key = _fetch_api_key()
+    with _api_key_lock:
+        # Another worker may have refreshed the key while this request was in
+        # flight. Reuse it rather than replacing it with a second discovery.
+        if _api_key == request_key:
+            discovered_key = _fetch_api_key()
+            if discovered_key is not None:
+                _api_key = discovered_key
+        retry_key = _api_key
+
     try:
-        return request_with_key()
+        return request_with_key(retry_key)
     except BiathlonError as exc:
-        if _api_key is None:
+        if retry_key is None:
             raise BiathlonError(
                 f"{exc}. Could not discover the API key from {SITE_URL}"
             ) from exc
