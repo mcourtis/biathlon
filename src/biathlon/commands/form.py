@@ -376,7 +376,7 @@ def _build_biathlete_table_alignments(num_cols: int) -> list[str]:
     return alignments
 
 
-def _format_race_accuracy(value: float, discipline: str) -> str:
+def _format_race_accuracy(value: float, discipline: str | None) -> str:
     """Format race accuracy with compact percentages for individual disciplines."""
     if str(discipline or "").upper() in INDIVIDUAL_DISCIPLINES:
         return f"{value:.0f}%"
