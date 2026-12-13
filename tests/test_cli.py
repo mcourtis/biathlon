@@ -38,11 +38,10 @@ def test_invalid_format_rejected():
     assert exc_info.value.code == 2
 
 
-def test_tsv_flag_rejected():
+def test_tsv_flag_accepted_as_legacy_alias():
     parser = build_parser()
-    with pytest.raises(SystemExit) as exc_info:
-        parser.parse_args(["events", "--tsv"])
-    assert exc_info.value.code == 2
+    args = parser.parse_args(["events", "--tsv"])
+    assert args.tsv is True
 
 
 def test_achievements_accepts_default_flags():
