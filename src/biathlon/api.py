@@ -3,27 +3,47 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import socket
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.parse import urlencode, urljoin
+from urllib.request import Request, urlopen
 
+SITE_URL = "https://biathlonresults.com/"
 API_BASE = "https://biathlonresults.com/modules/sportapi/api"
+API_KEY_ENV = "BIATHLONRESULTS_API_KEY"
+TIMEOUT = 30
+
+# These are the headers sent by the site's own frontend.  The API now rejects
+# data requests unless they also carry the public key from the frontend bundle.
+REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+    ),
+    "Referer": SITE_URL,
+}
+SCRIPT_SRC_RE = re.compile(
+    r"<script[^>]*\ssrc=[\"']?([^\"'\s>]+\.js)", re.IGNORECASE
+)
+API_KEY_RE = re.compile(r"ApiKey\s*=\s*[\"']([0-9a-fA-F-]{36})[\"']")
+_api_key = os.environ.get(API_KEY_ENV)
 
 
 class BiathlonError(Exception):
     """Raised when the remote API call fails."""
 
 
-def fetch_json(path: str) -> Any:
-    """Retrieve JSON data from the API and decode it."""
-    url = f"{API_BASE}/{path}"
+def _request(url: str, headers: dict[str, str] | None = None) -> bytes:
+    """Fetch a URL and return its response body."""
+    request = Request(url, headers=headers or REQUEST_HEADERS)
     try:
-        with urlopen(url, timeout=30) as resp:  # noqa: S310 - trusted domain
+        with urlopen(request, timeout=TIMEOUT) as resp:  # noqa: S310 - trusted domain
             if resp.status != 200:
                 raise BiathlonError(f"Request failed: {resp.status} {resp.reason}")
-            payload = resp.read()
+            return resp.read()
     except HTTPError as exc:
         raise BiathlonError(f"Request failed: {exc.code} {exc.reason}") from exc
     except URLError as exc:
@@ -32,6 +52,62 @@ def fetch_json(path: str) -> Any:
         raise BiathlonError(
             "Request timed out - server may be slow or unreachable"
         ) from exc
+
+
+def _fetch_api_key() -> str | None:
+    """Read the public API key used by the site's frontend bundle."""
+    try:
+        page = _request(SITE_URL)
+        script_urls = [
+            urljoin(SITE_URL, src)
+            for src in SCRIPT_SRC_RE.findall(page.decode("utf-8", errors="replace"))
+        ]
+        # The key normally lives in the app bundle, so check those first.
+        script_urls.sort(key=lambda url: "app" not in url.rsplit("/", 1)[-1])
+        for script_url in script_urls:
+            try:
+                script = _request(script_url)
+            except BiathlonError:
+                continue
+            match = API_KEY_RE.search(script.decode("utf-8", errors="replace"))
+            if match:
+                return match.group(1)
+    except BiathlonError:
+        return None
+    return None
+
+
+def _fetch_api_payload(path: str) -> bytes:
+    """Fetch an API payload, refreshing the key once after an unauthorized response."""
+    global _api_key
+    url = f"{API_BASE}/{path}"
+
+    def request_with_key() -> bytes:
+        headers = dict(REQUEST_HEADERS)
+        if _api_key:
+            headers["apikey"] = _api_key
+        return _request(url, headers)
+
+    try:
+        return request_with_key()
+    except BiathlonError as exc:
+        if "401 Unauthorized" not in str(exc):
+            raise
+
+    _api_key = _fetch_api_key()
+    try:
+        return request_with_key()
+    except BiathlonError as exc:
+        if _api_key is None:
+            raise BiathlonError(
+                f"{exc}. Could not discover the API key from {SITE_URL}"
+            ) from exc
+        raise
+
+
+def fetch_json(path: str) -> Any:
+    """Retrieve JSON data from the API and decode it."""
+    payload = _fetch_api_payload(path)
 
     try:
         return json.loads(payload.decode("utf-8"))
