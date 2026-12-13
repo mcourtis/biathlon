@@ -37,6 +37,7 @@ from ..constants import (
 )
 from ..formatting import (
     Color,
+    OutputFormat,
     _display_width,
     is_pretty_output,
     get_output_format,
@@ -1198,7 +1199,7 @@ def _build_nations_cup_table_rows(
 def _render_wc_standings_table_pair(
     title: str,
     args: argparse.Namespace,
-    output_format: str,
+    output_format: OutputFormat,
     pretty: bool,
     main_rows: list[list[str]],
     main_row_styles: list[str],
