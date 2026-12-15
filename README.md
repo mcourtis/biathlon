@@ -4,6 +4,14 @@ A CLI to explore data from the IBU biathlon results API at [biathlonresults.com]
 
 No external dependencies - pure Python standard library.
 
+The IBU data API requires a public API key for data requests. The CLI discovers
+the current key from the biathlonresults.com frontend automatically. If the
+site changes how that key is published, you can provide it explicitly:
+
+```bash
+export BIATHLONRESULTS_API_KEY="your-api-key"
+```
+
 ## Installation
 
 ### From PyPI
