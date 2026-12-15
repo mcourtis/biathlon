@@ -18,13 +18,10 @@ API_BASE = "https://biathlonresults.com/modules/sportapi/api"
 API_KEY_ENV = "BIATHLONRESULTS_API_KEY"
 TIMEOUT = 30
 
-# These are the headers sent by the site's own frontend.  The API now rejects
-# data requests unless they also carry the public key from the frontend bundle.
+# The API expects requests to identify their source and include the site's
+# origin. The API key is added separately when available.
 REQUEST_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
-    ),
+    "User-Agent": "biathlon-cli",
     "Referer": SITE_URL,
 }
 SCRIPT_SRC_RE = re.compile(r"<script[^>]*\ssrc=[\"']?([^\"'\s>]+\.js)", re.IGNORECASE)
