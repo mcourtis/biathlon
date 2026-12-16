@@ -21,7 +21,9 @@ def _value(row: dict[str, Any], *keys: str) -> Any:
     return next((row.get(key) for key in keys if row.get(key) not in (None, "")), None)
 
 
-def _official(gender: str, season_id: str, limit: int | None = None) -> tuple[list[dict[str, Any]], bool]:
+def _official(
+    gender: str, season_id: str, limit: int | None = None
+) -> tuple[list[dict[str, Any]], bool]:
     rows: dict[str, dict[str, Any]] = {}
     complete = True
     for score_type in ("total", "sprint", "pursuit", "individual", "massstart"):
@@ -36,13 +38,16 @@ def _official(gender: str, season_id: str, limit: int | None = None) -> tuple[li
             athlete_id = str(_value(row, "IBUId", "IBU_ID", "Id") or "")
             if not athlete_id:
                 continue
-            entry = rows.setdefault(athlete_id, {
-                "athlete_id": athlete_id,
-                "name": _value(row, "Name", "FullName") or athlete_id,
-                "nationality": _value(row, "Nat", "NAT", "Nation") or "",
-                "age": _value(row, "Age"),
-                "disciplines": {},
-            })
+            entry = rows.setdefault(
+                athlete_id,
+                {
+                    "athlete_id": athlete_id,
+                    "name": _value(row, "Name", "FullName") or athlete_id,
+                    "nationality": _value(row, "Nat", "NAT", "Nation") or "",
+                    "age": _value(row, "Age"),
+                    "disciplines": {},
+                },
+            )
             rank = _value(row, "Rank", "Position", "Place")
             points = _value(row, "Score", "Points", "TotalScore", "Total")
             try:
@@ -51,24 +56,48 @@ def _official(gender: str, season_id: str, limit: int | None = None) -> tuple[li
                 rank = None
             try:
                 points = float(points) if points is not None else None
-                points = int(points) if points is not None and points.is_integer() else points
+                points = (
+                    int(points)
+                    if points is not None and points.is_integer()
+                    else points
+                )
             except (TypeError, ValueError):
                 points = None
-            discipline = "TS" if score_type == "total" else score_type.upper().replace("MASSSTART", "MS")
+            discipline = (
+                "TS"
+                if score_type == "total"
+                else score_type.upper().replace("MASSSTART", "MS")
+            )
             entry["disciplines"][discipline] = {"rank": rank, "points": points}
-    overall = sorted(rows.values(), key=lambda item: (item["disciplines"].get("TS", {}).get("rank") or 9999, item["name"]))
+    overall = sorted(
+        rows.values(),
+        key=lambda item: (
+            item["disciplines"].get("TS", {}).get("rank") or 9999,
+            item["name"],
+        ),
+    )
     visible = overall if limit is None else overall[:limit]
     for entry in visible:
         entry["rank"] = entry["disciplines"].get("TS", {}).get("rank")
         entry["points"] = entry["disciplines"].get("TS", {}).get("points")
-        entry["disciplines"] = {key: value for key, value in entry["disciplines"].items() if key != "TS"}
+        entry["disciplines"] = {
+            key: value for key, value in entry["disciplines"].items() if key != "TS"
+        }
     return visible, complete
 
 
 def _form(gender: str, limit: int) -> dict[str, list[dict[str, Any]]]:
     args = argparse.Namespace(
-        races=5, event=0, season=False, include_relay="", remove=[], top=0,
-        min_pct=50, limit=limit, nat="", men=gender == "men",
+        races=5,
+        event=0,
+        season=False,
+        include_relay="",
+        remove=[],
+        top=0,
+        min_pct=50,
+        limit=limit,
+        nat="",
+        men=gender == "men",
     )
     data = _fetch_form_data(args, "SM" if gender == "men" else "SW")
     if data is None:
@@ -78,18 +107,54 @@ def _form(gender: str, limit: int) -> dict[str, list[dict[str, Any]]]:
     shooting = _compute_athletes(data, args, shoot_mode=True) or []
 
     def compact(items: list[dict[str, Any]], metric: str) -> list[dict[str, Any]]:
-        ranked = [item for item in items if isinstance(item.get("current_form"), (int, float))]
-        ordered = sorted(ranked, key=lambda item: (item["current_form"] if metric != "shooting" else -item["current_form"], item["name"]))[:limit]
-        return [{key: item.get(key) for key in ("ibu_id", "name", "nat", "wc_rank", "current_form", "season_form", "has_current_form")} for item in ordered]
+        ranked = [
+            item for item in items if isinstance(item.get("current_form"), (int, float))
+        ]
+        ordered = sorted(
+            ranked,
+            key=lambda item: (
+                item["current_form"] if metric != "shooting" else -item["current_form"],
+                item["name"],
+            ),
+        )[:limit]
+        return [
+            {
+                key: item.get(key)
+                for key in (
+                    "ibu_id",
+                    "name",
+                    "nat",
+                    "wc_rank",
+                    "current_form",
+                    "season_form",
+                    "has_current_form",
+                )
+            }
+            for item in ordered
+        ]
 
-    combined = {}
+    combined: dict[str, dict[str, Any]] = {}
     for item in result + course + shooting:
-        combined.setdefault(item["ibu_id"], {"ibu_id": item["ibu_id"], "name": item["name"], "nat": item["nat"], "wc_rank": item.get("wc_rank")})
+        combined.setdefault(
+            item["ibu_id"],
+            {
+                "ibu_id": item["ibu_id"],
+                "name": item["name"],
+                "nat": item["nat"],
+                "wc_rank": item.get("wc_rank"),
+            },
+        )
     for items, key in ((result, "result"), (course, "course"), (shooting, "shooting")):
         for item in items:
             combined[item["ibu_id"]][key] = item.get("current_form")
             combined[item["ibu_id"]][f"{key}_season"] = item.get("season_form")
-    combined_rows = sorted(combined.values(), key=lambda item: (item.get("result") if item.get("result") is not None else 9999, item["name"]))[:limit]
+    combined_rows = sorted(
+        combined.values(),
+        key=lambda item: (
+            item.get("result") if item.get("result") is not None else 9999,
+            item["name"],
+        ),
+    )[:limit]
     return {
         "result": compact(result, "result"),
         "course": compact(course, "course"),
@@ -114,7 +179,10 @@ def build_current_rankings(limit: int = 25) -> dict[str, Any]:
 def season_ids(current: str, count: int = 6) -> list[str]:
     """Return the current season and preceding season IDs."""
     start = int(current[:2])
-    return [f"{(start - offset) % 100:02d}{(start - offset + 1) % 100:02d}" for offset in range(count)]
+    return [
+        f"{(start - offset) % 100:02d}{(start - offset + 1) % 100:02d}"
+        for offset in range(count)
+    ]
 
 
 def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
@@ -127,16 +195,41 @@ def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     snapshots: dict[str, Any] = {}
     for season_id in ids:
-        snapshot = {"season_id": season_id, "season_label": _season_label(season_id), "men": {}, "women": {}}
+        snapshot = {
+            "season_id": season_id,
+            "season_label": _season_label(season_id),
+            "men": {},
+            "women": {},
+        }
         for gender in ("men", "women"):
             rows, complete = _official(gender, season_id)
             target = standings_root / season_id / f"{gender}.json"
             if complete:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(json.dumps({"season_id": season_id, "season_label": _season_label(season_id), "gender": gender, "updated_at": generated_at, "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                target.write_text(
+                    json.dumps(
+                        {
+                            "season_id": season_id,
+                            "season_label": _season_label(season_id),
+                            "gender": gender,
+                            "updated_at": generated_at,
+                            "rows": rows,
+                        },
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    ),
+                    encoding="utf-8",
+                )
             else:
-                print(f"warning: incomplete {gender} standings refresh for {season_id}; retaining cached snapshot", file=sys.stderr)
-                rows = json.loads(target.read_text(encoding="utf-8"))["rows"] if target.exists() else []
+                print(
+                    f"warning: incomplete {gender} standings refresh for {season_id}; retaining cached snapshot",
+                    file=sys.stderr,
+                )
+                rows = (
+                    json.loads(target.read_text(encoding="utf-8"))["rows"]
+                    if target.exists()
+                    else []
+                )
             snapshot[gender] = {"official": rows, "form": {}}
         snapshots[season_id] = snapshot
 
@@ -147,23 +240,103 @@ def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
     for gender in ("men", "women"):
         for standing in current_snapshot[gender]["official"][:5]:
             athlete_id = standing["athlete_id"]
-            profile = profile_from_api(athlete_id).as_dict()
-            profile_payload = {"athlete_id": athlete_id, "standing_rank": standing.get("rank"), "standing_points": standing.get("points"), "profile_generated_at": generated_at, "profile_schema_version": 1, "profile": profile}
-            (profiles_root / f"{athlete_id}.json").parent.mkdir(parents=True, exist_ok=True)
-            (profiles_root / f"{athlete_id}.json").write_text(json.dumps(profile_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-            profile_index.append({"athlete_id": athlete_id, "name": profile["name"], "nationality": profile.get("nationality", ""), "gender": gender, "standing_rank": standing.get("rank"), "url": f"profiles/{athlete_id}.json"})
-    manifest = {"generated_at": generated_at, "current_season": current, "seasons": [{"id": season_id, "label": _season_label(season_id), "current": season_id == current} for season_id in ids], "genders": ["men", "women"], "profile_count": len(profile_index), "standings_scope": "world_cup", "form_window": 5}
+            target = profiles_root / f"{athlete_id}.json"
+            try:
+                profile = profile_from_api(athlete_id).as_dict()
+            except BiathlonError as error:
+                if not target.exists():
+                    print(
+                        f"warning: profile refresh failed for {athlete_id}: {error}",
+                        file=sys.stderr,
+                    )
+                    continue
+                try:
+                    profile = json.loads(target.read_text(encoding="utf-8"))["profile"]
+                    print(
+                        f"warning: retaining cached profile for {athlete_id}",
+                        file=sys.stderr,
+                    )
+                except (OSError, json.JSONDecodeError, KeyError):
+                    print(
+                        f"warning: cached profile is invalid for {athlete_id}",
+                        file=sys.stderr,
+                    )
+                    continue
+            profile_payload = {
+                "athlete_id": athlete_id,
+                "standing_rank": standing.get("rank"),
+                "standing_points": standing.get("points"),
+                "profile_generated_at": generated_at,
+                "profile_schema_version": 1,
+                "profile": profile,
+            }
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                json.dumps(profile_payload, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            profile_index.append(
+                {
+                    "athlete_id": athlete_id,
+                    "name": profile["name"],
+                    "nationality": profile.get("nationality", ""),
+                    "gender": gender,
+                    "standing_rank": standing.get("rank"),
+                    "url": f"profiles/{athlete_id}.json",
+                }
+            )
+    manifest = {
+        "generated_at": generated_at,
+        "current_season": current,
+        "seasons": [
+            {
+                "id": season_id,
+                "label": _season_label(season_id),
+                "current": season_id == current,
+            }
+            for season_id in ids
+        ],
+        "genders": ["men", "women"],
+        "profile_count": len(profile_index),
+        "standings_scope": "world_cup",
+        "form_window": 5,
+    }
     root.mkdir(parents=True, exist_ok=True)
-    (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    (root / "athlete-index.json").write_text(json.dumps(profile_index, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {"season_id": current, "season_label": _season_label(current), "seasons": snapshots, "men": current_snapshot["men"], "women": current_snapshot["women"]}
+    (root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (root / "athlete-index.json").write_text(
+        json.dumps(profile_index, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return {
+        "season_id": current,
+        "season_label": _season_label(current),
+        "seasons": snapshots,
+        "men": current_snapshot["men"],
+        "women": current_snapshot["women"],
+    }
 
 
 def cached_athletes(directory: str | Path) -> list[dict[str, Any]]:
-    """Extract a small searchable athlete index from generated profile HTML."""
+    """Extract a small searchable athlete index from generated cache artifacts."""
     output = []
+    seen: set[str] = set()
+    index_path = Path(directory) / "data" / "athlete-index.json"
+    if index_path.exists():
+        try:
+            for item in json.loads(index_path.read_text(encoding="utf-8")):
+                athlete_id = str(item.get("athlete_id") or "")
+                if athlete_id and athlete_id not in seen:
+                    output.append(item)
+                    seen.add(athlete_id)
+        except (OSError, json.JSONDecodeError):
+            pass
     for path in sorted(Path(directory).glob("*.html")):
-        match = re.search(r"const DATA=(\{.*?\});\s*\nconst p=", path.read_text(encoding="utf-8"), re.DOTALL)
+        match = re.search(
+            r"const DATA=(\{.*?\});\s*\nconst p=",
+            path.read_text(encoding="utf-8"),
+            re.DOTALL,
+        )
         if not match:
             continue
         try:
@@ -172,7 +345,18 @@ def cached_athletes(directory: str | Path) -> list[dict[str, Any]]:
             continue
         gender_id = str(profile.get("bio", {}).get("GenderId") or "").upper()
         gender = {"M": "men", "W": "women"}.get(gender_id)
-        output.append({"athlete_id": profile["athlete_id"], "name": profile["name"], "nationality": profile.get("nationality", ""), "gender": gender, "url": path.name})
+        athlete_id = profile["athlete_id"]
+        if athlete_id not in seen:
+            output.append(
+                {
+                    "athlete_id": athlete_id,
+                    "name": profile["name"],
+                    "nationality": profile.get("nationality", ""),
+                    "gender": gender,
+                    "url": path.name,
+                }
+            )
+            seen.add(athlete_id)
     return output
 
 

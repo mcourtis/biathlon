@@ -233,6 +233,21 @@ and caches enriched profiles in memory. For local development, run it on
 `http://127.0.0.1:8000` and pass `profile_endpoint="http://127.0.0.1:8000/api/athletes"`
 to `render_html`.
 
+### GitHub Pages deployment
+
+The static site is built and deployed by `.github/workflows/pages.yml`. It runs
+after pushes to `main`, every Monday morning, or manually from GitHub Actions.
+The build refreshes the selective standings/profile cache, generates the
+rankings page and validates all JSON before publishing `site/` to GitHub Pages.
+
+Set the optional `BIATHLONRESULTS_API_KEY` repository secret if automatic key
+discovery is unavailable. To build and validate locally using the existing
+cache without making API requests:
+
+```bash
+python scripts/build_site.py --skip-refresh
+```
+
 Athlete form (course time ranks and shooting across recent races):
 
 ```bash

@@ -34,6 +34,23 @@ def test_h2h_and_html_are_self_contained(tmp_path: Path):
     assert "<iframe" not in html
 
 
+def test_profile_layout_groups_specialties_and_pairs_overview_with_trend(tmp_path: Path):
+    profile = build_athlete_profile("X", _rows(), {"FullName": "Test Athlete"})
+    html = render_html(profile, tmp_path / "profile.html").read_text()
+
+    profile_header = html.split('<div class="columns">', 1)[0]
+    analysis_columns = html.split('<div class="columns">', 1)[1].split(
+        '<section class="panel"><h2>Race results</h2>', 1
+    )[0]
+    assert profile_header.index('id="athlete-search"') < profile_header.index('class="profile-header panel"')
+    assert 'class="profile-header panel"' in profile_header
+    assert '<h2 id="specialty-heading">Specialties</h2>' in profile_header
+    assert ".profile-search { grid-column:2" in html
+    assert "<h2>Overview</h2>" in analysis_columns
+    assert "<h2>Placing by season</h2>" in analysis_columns
+    assert ".profile-header,.columns { display:block }" in html
+
+
 def test_profile_exposes_competitions_medals_and_season_summary(tmp_path: Path):
     rows = [
         {"Season": "2425", "Event": "Olympic Winter Games", "Race": "Sprint", "DisciplineId": "SP", "Rank": 1, "Level": "OWG"},
