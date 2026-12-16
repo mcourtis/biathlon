@@ -53,7 +53,7 @@ def _competition_tier(result: AthleteResult) -> str:
     junior = any(term in text or term in level for term in ("JUNIOR", "YOUTH", "JWCH", "YJWCH"))
     if not junior and (level in {"WC", "WCH", "OWG"} or any(term in text for term in ("WORLD CUP", "WORLD CHAMPIONS", "OLYMPIC"))):
         return "top"
-    if not junior and ("IBU CUP" in text or level in {"IBU C.", "IBU CUP"} or level.startswith("SBSIBU")):
+    if not junior and ("IBU CUP" in text or level in {"IBU C.", "IBU CUP"}):
         return "ibu_cup"
     return "other"
 

@@ -58,8 +58,10 @@ def test_placing_breakdown_can_be_filtered_by_competition_tier():
         {"Season": "2425", "Event": "World Cup", "DisciplineId": "SP", "Rank": 1, "Level": "WC"},
         {"Season": "2425", "Event": "IBU Cup Biathlon", "DisciplineId": "SP", "Rank": 2, "Level": "IBU C."},
         {"Season": "2425", "Event": "Youth/Junior World Championships", "DisciplineId": "SP", "Rank": 3, "Level": "JWCH"},
+        {"Season": "2627", "Event": "Loop One Festival", "Race": "Men Super Sprint Qualification", "DisciplineId": "SP", "Rank": 7, "Level": "SBSIBUL1"},
     ])
     distribution = profile.as_dict()["placing_distribution_by_competition"]
     assert distribution["top"]["2425"]["1"] == 1
     assert distribution["ibu_cup"]["2425"]["2–3"] == 1
     assert distribution["other"]["2425"]["2–3"] == 1
+    assert distribution["other"]["2627"]["4–10"] == 1
