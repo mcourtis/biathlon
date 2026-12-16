@@ -50,7 +50,7 @@ def _competition_tier(result: AthleteResult) -> str:
     """Return the broad competition tier used by placing breakdown filters."""
     level = result.level.upper().strip()
     text = f"{result.event} {result.race}".upper()
-    junior = any(term in text or term in level for term in ("JUNIOR", "YOUTH", "JWCH", "YJWCH"))
+    junior = any(term in text or term in level for term in ("JUNIOR", "YOUTH", "JWCH", "YWCH", "YJWCH"))
     if not junior and (level in {"WC", "WCH", "OWG"} or any(term in text for term in ("WORLD CUP", "WORLD CHAMPIONS", "OLYMPIC"))):
         return "top"
     if not junior and ("IBU CUP" in text or level in {"IBU C.", "IBU CUP"}):
@@ -111,10 +111,14 @@ class AthleteResult:
                 misses = []
             if misses:
                 midpoint = len(misses) // 2
-                prone = sum(misses[:midpoint])
-                standing = sum(misses[midpoint:])
-                prone_shots = midpoint * 5
-                standing_shots = (len(misses) - midpoint) * 5
+                if discipline in {"IN", "SI"}:
+                    prone_stages, standing_stages = misses[::2], misses[1::2]
+                else:
+                    prone_stages, standing_stages = misses[:midpoint], misses[midpoint:]
+                prone = sum(prone_stages)
+                standing = sum(standing_stages)
+                prone_shots = len(prone_stages) * 5
+                standing_shots = len(standing_stages) * 5
                 prone_accuracy = 100 * (prone_shots - prone) / prone_shots if prone_shots else None
                 standing_accuracy = 100 * (standing_shots - standing) / standing_shots if standing_shots else None
             else:
@@ -211,7 +215,7 @@ class AthleteProfile:
             "overall_positions": {
                 _season_label(item.get("Season") or item.get("Year") or item.get("SeasonId")): _place(item.get("Tot"))
                 for item in (self.bio.get("WC") or [])
-                if item.get("Season") or item.get("SeasonId")
+                if item.get("Season") or item.get("Year") or item.get("SeasonId")
             },
             "active_season": _season_label(
                 (self.bio.get("WC") or [{}])[0].get("Season")
@@ -330,18 +334,29 @@ def achievements(profile: AthleteProfile) -> dict[str, Any]:
     podiums = profile.bio.get("Podiums") or {}
     medals = {scope: {medal: 0 for medal in ("gold", "silver", "bronze")} for scope in ("OWG", "WCH", "WC")}
     olympic_medals = 0
+    career_totals: set[str] = set()
     for key, value in podiums.items():
         key_text = str(key)
-        scope = "OWG" if key_text.startswith("OWG_") else "WCH" if key_text.startswith("WCH_") else None
+        scope = next((name for name in ("OWG", "WCH", "WC") if key_text.startswith(f"{name}_")), None)
         suffix = {"_G": "gold", "_S": "silver", "_B": "bronze"}
+        if scope and "_O_" not in key_text and key_text.endswith("_P") and _number(value) is not None:
+            career_totals.add(scope)
         if scope and "_O_" not in key_text:
             for ending, medal in suffix.items():
                 if key_text.endswith(ending):
+                    if _number(value) is not None:
+                        career_totals.add(scope)
                     medals[scope][medal] += int(_number(value) or 0)
                     break
     for result in profile.results:
         scope = _competition(result)
-        if scope in medals and result.individual and result.place in (1, 2, 3):
+        if (
+            scope in medals
+            and scope not in career_totals
+            and _competition_tier(result) == "top"
+            and result.individual
+            and result.place in (1, 2, 3)
+        ):
             medals[scope][("gold", "silver", "bronze")[result.place - 1]] += 1
     olympic_medals = sum(medals["OWG"].values())
     world_championship_podiums = sum(medals["WCH"].values())

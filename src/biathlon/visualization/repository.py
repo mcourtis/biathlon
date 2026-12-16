@@ -77,9 +77,14 @@ def _enrich_race_rows(athlete_id: str, rows: list[dict[str, Any]]) -> None:
 
     def fetch(race_id: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
         try:
-            return race_id, get_race_results(race_id), get_analytic_results(race_id, "CRST")
+            payload = get_race_results(race_id)
         except BiathlonError:
             return race_id, {}, {}
+        try:
+            course = get_analytic_results(race_id, "CRST")
+        except BiathlonError:
+            course = {}
+        return race_id, payload, course
 
     with ThreadPoolExecutor(max_workers=8) as executor:
         cache: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {

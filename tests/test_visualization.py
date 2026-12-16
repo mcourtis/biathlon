@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from biathlon.visualization import build_athlete_profile, compare_athletes, render_html
+from biathlon.visualization.data import AthleteResult
 
 
 def _rows():
@@ -65,3 +66,77 @@ def test_placing_breakdown_can_be_filtered_by_competition_tier():
     assert distribution["ibu_cup"]["2425"]["2–3"] == 1
     assert distribution["other"]["2425"]["2–3"] == 1
     assert distribution["other"]["2627"]["4–10"] == 1
+
+
+def test_year_alias_and_overall_position_render_with_labelled_season(tmp_path: Path):
+    profile = build_athlete_profile(
+        "X",
+        [{"Season": "2425", "Event": "Event", "DisciplineId": "SP", "Rank": 1}],
+        {"WC": [{"Year": "2425", "Tot": 4}]},
+    )
+    assert profile.as_dict()["overall_positions"] == {"24/25": 4}
+    html = render_html(profile, tmp_path / "profile.html").read_text()
+    assert "p.overall_positions?.[overallSeason]" in html
+    assert "season.slice(0,2)" in html
+    assert "const overallSeason=season.length===4" in html
+
+
+def test_individual_shooting_stages_alternate_but_pursuit_stages_split():
+    individual = AthleteResult.from_api({"DisciplineId": "IN", "Shootings": "1+0+2+1"})
+    pursuit = AthleteResult.from_api({"DisciplineId": "PU", "Shootings": "1+0+2+1"})
+
+    assert (individual.prone_misses, individual.standing_misses) == (3, 1)
+    assert (individual.prone_accuracy, individual.standing_accuracy) == (70, 90)
+    assert (pursuit.prone_misses, pursuit.standing_misses) == (1, 3)
+
+
+def test_career_medals_do_not_double_count_results_or_junior_championships():
+    profile = build_athlete_profile(
+        "X",
+        [
+            {"Level": "WCH", "Event": "World Championships", "DisciplineId": "SP", "Rank": 2},
+            {"Level": "JWCH", "Event": "Youth/Junior World Championships", "DisciplineId": "SP", "Rank": 1},
+            {"Level": "OWG", "Event": "Olympic Winter Games", "DisciplineId": "SP", "Rank": 1},
+        ],
+        {
+            "Podiums": {
+                "WCH_I_P": 2,
+                "WCH_I_P_S": 2,
+                "OWG_I_P": 1,
+                "OWG_I_P_G": 1,
+            }
+        },
+    )
+
+    medals = profile.as_dict()["achievements"]["medals"]
+    assert medals["WCH"] == {"gold": 0, "silver": 2, "bronze": 0}
+    assert medals["OWG"] == {"gold": 1, "silver": 0, "bronze": 0}
+
+
+def test_result_medals_are_used_without_career_podium_totals():
+    profile = build_athlete_profile(
+        "X",
+        [
+            {"Level": "WC", "Event": "World Cup", "DisciplineId": "SP", "Rank": 1},
+            {"Level": "JWCH", "Event": "Youth/Junior World Championships", "DisciplineId": "SP", "Rank": 1},
+        ],
+    )
+
+    medals = profile.as_dict()["achievements"]["medals"]
+    assert medals["WC"] == {"gold": 1, "silver": 0, "bronze": 0}
+    assert medals["WCH"] == {"gold": 0, "silver": 0, "bronze": 0}
+
+
+def test_profile_html_guards_search_responses_and_escapes_external_text(tmp_path: Path):
+    profile = build_athlete_profile(
+        "X",
+        [{"Season": "2425", "Event": "<img src=x>", "Race": "<script>", "DisciplineId": "SP", "Rank": 1}],
+        {"FullName": "Athlete", "Podiums": {}, "NAT": "GBR"},
+    )
+    html = render_html(profile, tmp_path / "profile.html", profile_endpoint="/api/athletes").read_text()
+
+    assert "if(requestId!==latestSearch)return" in html
+    assert "if(requestId===latestSearch)matches.textContent='Search unavailable'" in html
+    assert "esc(r.location||r.event)" in html
+    assert "esc(e.event)" in html
+    assert "window.location.assign(target.href)" in html
