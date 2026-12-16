@@ -32,6 +32,7 @@ Issues = "https://github.com/thbtmntgn/biathlon/issues"
 
 [project.scripts]
 biathlon = "biathlon.cli:main"
+biathlon-profile-server = "biathlon.visualization.server:serve"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0", "ruff>=0.4", "mypy>=1.0"]

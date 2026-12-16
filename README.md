@@ -182,6 +182,57 @@ biathlon shooting --include-relay all
 biathlon shooting --sort hit-pct --min 50 --limit 30
 ```
 
+## Visualisation reports
+
+The dependency-free visualization layer can produce an athlete profile as a
+single HTML file. It includes top individual results, latest results,
+discipline specialties, a season calendar, placing trends, and optional
+head-to-head metrics:
+
+```python
+from biathlon.visualization import compare_athletes, profile_from_api, render_html
+
+first = profile_from_api("BTFRA12305199301", season="2526")
+second = profile_from_api("BTNOR12305199301", season="2526")
+render_html(first, "site/athlete.html", compare_athletes(first, second))
+```
+
+The generated file is self-contained and can be opened locally or committed to
+GitHub Pages. For a richer application, the same normalized profile objects
+can later feed a framework-based renderer without changing API access or
+metric calculations. Detailed ski-speed and shooting fields are populated when
+the input rows have been enriched with the corresponding analytic API results;
+missing historical analytics remain blank rather than being treated as zero.
+
+Generate a current-season top-25 ranking demo from the IBU standings and form
+calculations. Cached athlete profiles already present in `site/` become the
+search index:
+
+```bash
+python3 -m biathlon.visualization.ranking
+```
+
+This writes `site/rankings-demo.html` with official standings, result/course/
+shooting/combined form views, men/women switching, and cached athlete search.
+
+### Dynamic athlete search
+
+GitHub Pages can host the visualization frontend, but it cannot run the Python
+profile service. Run the small backend separately and point generated pages at
+it:
+
+```bash
+BIATHLON_PUBLIC_BASE_URL=https://profiles.example.com \
+BIATHLON_ALLOWED_ORIGIN=https://your-user.github.io \
+biathlon-profile-server
+```
+
+The service exposes `/api/athletes?q=...`, `/api/profiles/{ibu_id}`, and
+`/profile/{ibu_id}`. It reuses the IBU adapter, keeps the API key server-side,
+and caches enriched profiles in memory. For local development, run it on
+`http://127.0.0.1:8000` and pass `profile_endpoint="http://127.0.0.1:8000/api/athletes"`
+to `render_html`.
+
 Athlete form (course time ranks and shooting across recent races):
 
 ```bash
