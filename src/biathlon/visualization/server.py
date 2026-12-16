@@ -138,8 +138,13 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     server.serve_forever()
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run the profile server using its environment-configured address."""
     serve(
         host=os.getenv("BIATHLON_HOST", "127.0.0.1"),
         port=int(os.getenv("PORT", os.getenv("BIATHLON_PORT", "8000"))),
     )
+
+
+if __name__ == "__main__":
+    main()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -20,13 +21,15 @@ def _value(row: dict[str, Any], *keys: str) -> Any:
     return next((row.get(key) for key in keys if row.get(key) not in (None, "")), None)
 
 
-def _official(gender: str, season_id: str, limit: int | None = None) -> list[dict[str, Any]]:
+def _official(gender: str, season_id: str, limit: int | None = None) -> tuple[list[dict[str, Any]], bool]:
     rows: dict[str, dict[str, Any]] = {}
+    complete = True
     for score_type in ("total", "sprint", "pursuit", "individual", "massstart"):
         try:
             cup_id = find_cup_id(season_id, gender, level=1, cup_type=score_type)
             payload = get_cup_results(cup_id)
         except BiathlonError:  # API availability should not prevent the demo rendering.
+            complete = False
             continue
         result_rows = payload.get("Rows") or payload.get("Results") or []
         for row in result_rows:
@@ -55,16 +58,16 @@ def _official(gender: str, season_id: str, limit: int | None = None) -> list[dic
             entry["disciplines"][discipline] = {"rank": rank, "points": points}
     overall = sorted(rows.values(), key=lambda item: (item["disciplines"].get("TS", {}).get("rank") or 9999, item["name"]))
     visible = overall if limit is None else overall[:limit]
-    for index, entry in enumerate(visible, start=1):
-        entry["rank"] = entry["disciplines"].get("TS", {}).get("rank") or index
+    for entry in visible:
+        entry["rank"] = entry["disciplines"].get("TS", {}).get("rank")
         entry["points"] = entry["disciplines"].get("TS", {}).get("points")
         entry["disciplines"] = {key: value for key, value in entry["disciplines"].items() if key != "TS"}
-    return visible
+    return visible, complete
 
 
 def _form(gender: str, limit: int) -> dict[str, list[dict[str, Any]]]:
     args = argparse.Namespace(
-        races=5, event=0, season=False, include_relay="", remove=[], top=limit,
+        races=5, event=0, season=False, include_relay="", remove=[], top=0,
         min_pct=50, limit=limit, nat="", men=gender == "men",
     )
     data = _fetch_form_data(args, "SM" if gender == "men" else "SW")
@@ -75,7 +78,8 @@ def _form(gender: str, limit: int) -> dict[str, list[dict[str, Any]]]:
     shooting = _compute_athletes(data, args, shoot_mode=True) or []
 
     def compact(items: list[dict[str, Any]], metric: str) -> list[dict[str, Any]]:
-        ordered = sorted(items, key=lambda item: (item["current_form"] if metric != "shooting" else -item["current_form"], item["name"]))[:limit]
+        ranked = [item for item in items if isinstance(item.get("current_form"), (int, float))]
+        ordered = sorted(ranked, key=lambda item: (item["current_form"] if metric != "shooting" else -item["current_form"], item["name"]))[:limit]
         return [{key: item.get(key) for key in ("ibu_id", "name", "nat", "wc_rank", "current_form", "season_form", "has_current_form")} for item in ordered]
 
     combined = {}
@@ -97,11 +101,13 @@ def _form(gender: str, limit: int) -> dict[str, list[dict[str, Any]]]:
 def build_current_rankings(limit: int = 25) -> dict[str, Any]:
     """Build current men's and women's official/form top-N snapshots."""
     season_id = get_current_season_id()
+    men_official, _ = _official("men", season_id, limit)
+    women_official, _ = _official("women", season_id, limit)
     return {
         "season_id": season_id,
         "season_label": _season_label(season_id),
-        "men": {"official": _official("men", season_id, limit), "form": _form("men", limit)},
-        "women": {"official": _official("women", season_id, limit), "form": _form("women", limit)},
+        "men": {"official": men_official, "form": _form("men", limit)},
+        "women": {"official": women_official, "form": _form("women", limit)},
     }
 
 
@@ -123,11 +129,15 @@ def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
     for season_id in ids:
         snapshot = {"season_id": season_id, "season_label": _season_label(season_id), "men": {}, "women": {}}
         for gender in ("men", "women"):
-            rows = _official(gender, season_id)
-            snapshot[gender] = {"official": rows, "form": {}}
+            rows, complete = _official(gender, season_id)
             target = standings_root / season_id / f"{gender}.json"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps({"season_id": season_id, "season_label": _season_label(season_id), "gender": gender, "updated_at": generated_at, "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            if complete:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps({"season_id": season_id, "season_label": _season_label(season_id), "gender": gender, "updated_at": generated_at, "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            else:
+                print(f"warning: incomplete {gender} standings refresh for {season_id}; retaining cached snapshot", file=sys.stderr)
+                rows = json.loads(target.read_text(encoding="utf-8"))["rows"] if target.exists() else []
+            snapshot[gender] = {"official": rows, "form": {}}
         snapshots[season_id] = snapshot
 
     current_snapshot = snapshots[current]
@@ -160,7 +170,9 @@ def cached_athletes(directory: str | Path) -> list[dict[str, Any]]:
             profile = json.loads(match.group(1))["profile"]
         except (json.JSONDecodeError, KeyError):
             continue
-        output.append({"athlete_id": profile["athlete_id"], "name": profile["name"], "nationality": profile.get("nationality", ""), "url": path.name})
+        gender_id = str(profile.get("bio", {}).get("GenderId") or "").upper()
+        gender = {"M": "men", "W": "women"}.get(gender_id)
+        output.append({"athlete_id": profile["athlete_id"], "name": profile["name"], "nationality": profile.get("nationality", ""), "gender": gender, "url": path.name})
     return output
 
 
