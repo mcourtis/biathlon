@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from biathlon.api import BiathlonError
 from biathlon.cli import build_parser
 from biathlon.commands import brief, postrace, startlist
@@ -61,6 +63,7 @@ def _race_payload(
     }
 
 
+@pytest.mark.integration
 def test_brief_startlist_vs_postrace_olympic_medal_cutoff(monkeypatch, capsys):
     target_race_id = "BT2526SWRLOG__SWPU"
     previous_race_id = "BT2526SWRLOG__SWPU_PREV"

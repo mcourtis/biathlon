@@ -48,6 +48,9 @@ fallback_version = "0.0.0"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: tests that exercise end-to-end command flows",
+]
 
 [tool.ruff]
 src = ["src"]
