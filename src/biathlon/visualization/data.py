@@ -239,12 +239,13 @@ class HeadToHead:
     def as_dict(self) -> dict[str, Any]:
         def summary(profile: AthleteProfile) -> dict[str, Any]:
             rows = [r for r in profile.results if r.place is not None]
+            places = [r.place for r in rows if r.place is not None]
             return {
                 "name": profile.name,
-                "wins": sum(r.place == 1 for r in rows),
-                "podiums": sum(r.place <= 3 for r in rows),
-                "races": len(rows),
-                "average_place": round(mean(r.place for r in rows), 1) if rows else None,
+                "wins": sum(place == 1 for place in places),
+                "podiums": sum(place <= 3 for place in places),
+                "races": len(places),
+                "average_place": round(mean(places), 1) if places else None,
                 "shooting_accuracy": round(mean(r.shooting_accuracy for r in rows if r.shooting_accuracy is not None), 1) if any(r.shooting_accuracy is not None for r in rows) else None,
                 "ski_rank": round(mean(r.ski_rank for r in rows if r.ski_rank is not None), 1) if any(r.ski_rank is not None for r in rows) else None,
             }
@@ -292,7 +293,7 @@ def placing_distribution_by_competition(profile: AthleteProfile) -> dict[str, di
     bucket_matches = (("1", lambda p: p == 1), ("2–3", lambda p: 2 <= p <= 3),
                      ("4–10", lambda p: 4 <= p <= 10), ("11–20", lambda p: 11 <= p <= 20),
                      ("21–40", lambda p: 21 <= p <= 40), ("41+", lambda p: p >= 41))
-    output = {
+    output: dict[str, defaultdict[str, dict[str, int]]] = {
         tier: defaultdict(lambda: {name: 0 for name, _ in bucket_matches})
         for tier in ("top", "ibu_cup", "other")
     }
