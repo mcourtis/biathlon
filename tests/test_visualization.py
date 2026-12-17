@@ -37,6 +37,11 @@ def test_h2h_and_html_are_self_contained(tmp_path: Path):
 def test_profile_layout_groups_specialties_and_pairs_overview_with_trend(tmp_path: Path):
     profile = build_athlete_profile("X", _rows(), {"FullName": "Test Athlete"})
     html = render_html(profile, tmp_path / "profile.html").read_text()
+    assert 'href="https://www.biathlonworld.com/"' in html
+    assert 'src="../data/IBU_official_logo.svg"' in html
+    assert "<span>Official IBU Site</span>" in html
+    assert "Unofficial, non-commercial fan site" in html
+    assert "https://github.com/mcourtis/biathlon" in html
 
     profile_header = html.split('<div class="columns">', 1)[0]
     analysis_columns = html.split('<div class="columns">', 1)[1].split(
@@ -105,6 +110,51 @@ def test_individual_shooting_stages_alternate_but_pursuit_stages_split():
     assert (individual.prone_misses, individual.standing_misses) == (3, 1)
     assert (individual.prone_accuracy, individual.standing_accuracy) == (70, 90)
     assert (pursuit.prone_misses, pursuit.standing_misses) == (1, 3)
+
+
+def test_ski_speed_normalizes_course_rank_to_field_percentile():
+    winner = AthleteResult.from_api({"CourseRank": 1, "FieldSize": 5})
+    last = AthleteResult.from_api({"SkiRank": 5, "FieldSize": 5})
+
+    assert winner.ski_speed == 100
+    assert last.ski_speed == 0
+    assert winner.as_dict()["ski_speed"] == 100
+
+
+def test_ski_speed_is_missing_without_valid_rank_and_field_size():
+    incomplete_results = [
+        {"SkiRank": 1},
+        {"FieldSize": 5},
+        {"SkiRank": 1, "FieldSize": 1},
+        {"SkiRank": 0, "FieldSize": 5},
+        {"SkiRank": 6, "FieldSize": 5},
+    ]
+
+    assert [AthleteResult.from_api(row).ski_speed for row in incomplete_results] == [None] * 5
+    assert AthleteResult(ski_rank=0, field_size=5).ski_speed is None
+
+
+def test_ski_speed_specialty_uses_individual_samples_and_serialized_metric(tmp_path: Path):
+    profile = build_athlete_profile(
+        "X",
+        [
+            {"Season": "2425", "DisciplineId": "SP", "SkiRank": 3, "FieldSize": 5},
+            {"Season": "2526", "DisciplineId": "PU", "CourseRank": 1, "FieldSize": 5},
+            {"Season": "2526", "DisciplineId": "RL", "IsTeam": True, "SkiRank": 1, "FieldSize": 5},
+        ],
+    )
+
+    data = profile.as_dict()
+    html = render_html(profile, tmp_path / "profile.html").read_text()
+
+    individual_speeds = {
+        result["discipline"]: result["ski_speed"]
+        for result in data["results"]
+        if result["individual"]
+    }
+    assert individual_speeds == {"SP": 50, "PU": 100}
+    assert "['Ski speed','ALL','ski_speed','specialty-ski-speed']" in html
+    assert "r.season===season&&r.individual" in html
 
 
 def test_career_medals_do_not_double_count_results_or_junior_championships():

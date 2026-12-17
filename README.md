@@ -198,14 +198,14 @@ render_html(first, "site/athlete.html", compare_athletes(first, second))
 ```
 
 The generated file is self-contained and can be opened locally or committed to
-GitHub Pages. For a richer application, the same normalized profile objects
-can later feed a framework-based renderer without changing API access or
-metric calculations. Detailed ski-speed and shooting fields are populated when
-the input rows have been enriched with the corresponding analytic API results;
-missing historical analytics remain blank rather than being treated as zero.
+GitHub Pages. Ski speed is normalized from course rank and field size to a
+0-100 score, with higher scores indicating faster skiing; missing historical
+course analytics remain blank rather than being treated as zero. For a richer
+application, the same normalized profile objects can later feed a
+framework-based renderer without changing API access or metric calculations.
 
 Generate a current-season top-25 ranking demo from the IBU standings and form
-calculations. Cached athlete profiles already present in `site/` become the
+calculations. Only published athlete HTML pages are included in its static
 search index:
 
 ```bash
@@ -213,7 +213,10 @@ python3 -m biathlon.visualization.ranking
 ```
 
 This writes `site/rankings-demo.html` with official standings, result/course/
-shooting/combined form views, men/women switching, and cached athlete search.
+shooting/combined form views, men/women switching, and search limited to
+available static profile pages. The static landing page includes a top-five
+standings preview and featured athletes. Athlete HTML pages are stored under
+`site/profiles/`; static search does not create profiles for arbitrary athletes.
 
 ### Dynamic athlete search
 

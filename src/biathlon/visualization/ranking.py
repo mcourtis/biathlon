@@ -6,19 +6,64 @@ import argparse
 import json
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..api import BiathlonError, get_cup_results, get_current_season_id
+from ..api import BiathlonError, get_athlete_bio, get_cup_results, get_current_season_id
 from ..commands.form import _compute_athletes, _fetch_form_data
-from ..commands.standings import find_cup_id
+from ..commands.standings import (
+    _age_on_date,
+    _extract_age_text,
+    _extract_birth_date,
+    _find_first_race_date,
+    find_cup_id,
+)
 from .data import _season_label
 from .repository import profile_from_api
 
 
 def _value(row: dict[str, Any], *keys: str) -> Any:
     return next((row.get(key) for key in keys if row.get(key) not in (None, "")), None)
+
+
+def _prefetch_ages(
+    athlete_ids: list[str], season_id: str, gender: str
+) -> dict[str, str]:
+    """Resolve ranking ages from standings values or athlete bios."""
+    unique_ids = list(dict.fromkeys(athlete_id for athlete_id in athlete_ids if athlete_id))
+    if not unique_ids:
+        return {}
+
+    bios: dict[str, dict[str, Any]] = {}
+    max_workers = min(16, max(1, len(unique_ids)))
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {
+            executor.submit(get_athlete_bio, athlete_id): athlete_id
+            for athlete_id in unique_ids
+        }
+        for future in as_completed(futures):
+            athlete_id = futures[future]
+            try:
+                payload = future.result()
+            except BiathlonError:
+                payload = {}
+            bios[athlete_id] = payload if isinstance(payload, dict) else {}
+
+    reference_date = _find_first_race_date(season_id, gender, 1)
+    ages: dict[str, str] = {}
+    for athlete_id in unique_ids:
+        bio = bios.get(athlete_id, {})
+        if reference_date is not None:
+            birth_date = _extract_birth_date(bio)
+            if birth_date is not None:
+                ages[athlete_id] = str(_age_on_date(birth_date, reference_date))
+                continue
+        age_text = _extract_age_text(bio)
+        if age_text:
+            ages[athlete_id] = age_text
+    return ages
 
 
 def _official(
@@ -77,9 +122,17 @@ def _official(
         ),
     )
     visible = overall if limit is None else overall[:limit]
+    missing_age_ids = [
+        str(entry["athlete_id"])
+        for entry in visible
+        if entry.get("age") in (None, "")
+    ]
+    resolved_ages = _prefetch_ages(missing_age_ids, season_id, gender)
     for entry in visible:
         entry["rank"] = entry["disciplines"].get("TS", {}).get("rank")
         entry["points"] = entry["disciplines"].get("TS", {}).get("points")
+        if entry.get("age") in (None, ""):
+            entry["age"] = resolved_ages.get(str(entry["athlete_id"]))
         entry["disciplines"] = {
             key: value for key, value in entry["disciplines"].items() if key != "TS"
         }
@@ -321,17 +374,12 @@ def cached_athletes(directory: str | Path) -> list[dict[str, Any]]:
     """Extract a small searchable athlete index from generated cache artifacts."""
     output = []
     seen: set[str] = set()
-    index_path = Path(directory) / "data" / "athlete-index.json"
-    if index_path.exists():
-        try:
-            for item in json.loads(index_path.read_text(encoding="utf-8")):
-                athlete_id = str(item.get("athlete_id") or "")
-                if athlete_id and athlete_id not in seen:
-                    output.append(item)
-                    seen.add(athlete_id)
-        except (OSError, json.JSONDecodeError):
-            pass
-    for path in sorted(Path(directory).glob("*.html")):
+    root = Path(directory)
+
+    profile_pages: dict[str, dict[str, Any]] = {}
+    for path in sorted(root.rglob("*.html")):
+        if "profiles" not in path.relative_to(root).parts:
+            continue
         match = re.search(
             r"const DATA=(\{.*?\});\s*\nconst p=",
             path.read_text(encoding="utf-8"),
@@ -341,21 +389,36 @@ def cached_athletes(directory: str | Path) -> list[dict[str, Any]]:
             continue
         try:
             profile = json.loads(match.group(1))["profile"]
-        except (json.JSONDecodeError, KeyError):
+            athlete_id = str(profile["athlete_id"])
+        except (json.JSONDecodeError, KeyError, TypeError):
             continue
         gender_id = str(profile.get("bio", {}).get("GenderId") or "").upper()
-        gender = {"M": "men", "W": "women"}.get(gender_id)
-        athlete_id = profile["athlete_id"]
+        profile_pages[athlete_id] = {
+            "athlete_id": athlete_id,
+            "name": profile["name"],
+            "nationality": profile.get("nationality", ""),
+            "gender": {"M": "men", "W": "women"}.get(gender_id),
+            "url": path.relative_to(root).as_posix(),
+        }
+
+    index_path = Path(directory) / "data" / "athlete-index.json"
+    if index_path.exists():
+        try:
+            for item in json.loads(index_path.read_text(encoding="utf-8")):
+                athlete_id = str(item.get("athlete_id") or "")
+                published = profile_pages.get(athlete_id)
+                if published:
+                    output.append(published)
+                    seen.add(athlete_id)
+                elif athlete_id and athlete_id not in seen:
+                    # Cache JSON entries are metadata only; they must not create
+                    # links to profile pages that are not published statically.
+                    seen.add(athlete_id)
+        except (OSError, json.JSONDecodeError):
+            pass
+    for athlete_id, item in profile_pages.items():
         if athlete_id not in seen:
-            output.append(
-                {
-                    "athlete_id": athlete_id,
-                    "name": profile["name"],
-                    "nationality": profile.get("nationality", ""),
-                    "gender": gender,
-                    "url": path.name,
-                }
-            )
+            output.append(item)
             seen.add(athlete_id)
     return output
 

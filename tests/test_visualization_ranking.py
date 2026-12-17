@@ -7,6 +7,7 @@ from biathlon.visualization.ranking_html import render_ranking_demo
 
 def test_official_failed_total_request_does_not_assign_alphabetic_ranks(monkeypatch):
     monkeypatch.setattr(ranking, "find_cup_id", lambda season, gender, level, cup_type: cup_type)
+    monkeypatch.setattr(ranking, "_prefetch_ages", lambda athlete_ids, season, gender: {})
 
     def get_cup_results(cup_id):
         if cup_id == "total":
@@ -25,6 +26,7 @@ def test_official_failed_total_request_does_not_assign_alphabetic_ranks(monkeypa
 
 def test_official_keeps_total_rank_when_a_discipline_request_fails(monkeypatch):
     monkeypatch.setattr(ranking, "find_cup_id", lambda season, gender, level, cup_type: cup_type)
+    monkeypatch.setattr(ranking, "_prefetch_ages", lambda athlete_ids, season, gender: {})
 
     def get_cup_results(cup_id):
         if cup_id == "sprint":
@@ -40,6 +42,19 @@ def test_official_keeps_total_rank_when_a_discipline_request_fails(monkeypatch):
 
     assert complete is False
     assert {row["athlete_id"]: row["rank"] for row in rows} == {"A": 7, "B": None}
+
+
+def test_official_resolves_missing_age_from_athlete_bio(monkeypatch):
+    monkeypatch.setattr(ranking, "_find_first_race_date", lambda season, gender, level: __import__("datetime").date(2024, 12, 1))
+    monkeypatch.setattr(
+        ranking,
+        "get_athlete_bio",
+        lambda athlete_id: {"BirthDate": "2000-05-10"} if athlete_id == "A" else {},
+    )
+
+    ages = ranking._prefetch_ages(["A", "B"], "2425", "men")
+
+    assert ages == {"A": "24"}
 
 
 def test_form_retrieval_does_not_pre_filter_before_form_ranking(monkeypatch):
@@ -111,7 +126,61 @@ def test_ranking_demo_uses_safe_search_buttons_and_combined_measurements(tmp_pat
     )
     html = output.read_text(encoding="utf-8")
 
-    assert "button.dataset.id=item.athlete_id" in html
+    assert 'href="https://www.biathlonworld.com/"' in html
+    assert 'src="data/IBU_official_logo.svg"' in html
+    assert "<span>Official IBU Site</span>" in html
+    assert "Unofficial, non-commercial fan site" in html
+    assert "https://github.com/mcourtis/biathlon" in html
+    assert "Search published athlete profiles" in html
     assert "data-id=\"${item.athlete_id}\"" not in html
-    assert "gender=athlete.gender" in html
+    assert "link.href=item.url" in html
     assert "item[key+'_season']" in html
+    assert 'class="nation"' in html
+    assert "https://flagcdn.com/${iso}.svg" in html
+    assert "USA:'us'};" in html
+    assert "seasonSelect.value=seasonId" in html
+    assert "Form values are based on the last five races." in html
+    assert "new Set()" in html
+
+
+def test_cached_athletes_discovers_only_nested_profile_html(tmp_path):
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    (profiles / "wright.html").write_text(
+        'const DATA={"profile":{"athlete_id":"W1","name":"WRIGHT Campbell","nationality":"USA","bio":{"GenderId":"M"}}};\n'
+        "const p=DATA.profile;",
+        encoding="utf-8",
+    )
+    (tmp_path / "unpublished.html").write_text(
+        'const DATA={"profile":{"athlete_id":"X","name":"X"}};\nconst p=DATA.profile;',
+        encoding="utf-8",
+    )
+
+    athletes = ranking.cached_athletes(tmp_path)
+
+    assert athletes == [{
+        "athlete_id": "W1",
+        "name": "WRIGHT Campbell",
+        "nationality": "USA",
+        "gender": "men",
+        "url": "profiles/wright.html",
+    }]
+
+
+def test_ranking_demo_static_search_links_to_published_profiles(tmp_path):
+    output = render_ranking_demo(
+        {"season_id": "2627", "seasons": {}, "men": {}, "women": {}},
+        [{
+            "athlete_id": "W1",
+            "name": "WRIGHT Campbell",
+            "nationality": "USA",
+            "gender": "men",
+            "url": "profiles/wright.html",
+        }],
+        tmp_path / "rankings.html",
+    )
+    html = output.read_text(encoding="utf-8")
+
+    assert "Search published athlete profiles" in html
+    assert "link.href=item.url" in html
+    assert "No published athlete profiles found" in html

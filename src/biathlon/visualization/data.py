@@ -91,6 +91,18 @@ class AthleteResult:
             return None
         return 100 * (self.field_size - self.place) / (self.field_size - 1)
 
+    @property
+    def ski_speed(self) -> float | None:
+        if (
+            self.ski_rank is None
+            or self.field_size is None
+            or self.field_size <= 1
+            or self.ski_rank < 1
+            or self.ski_rank > self.field_size
+        ):
+            return None
+        return 100 * (self.field_size - self.ski_rank) / (self.field_size - 1)
+
     @classmethod
     def from_api(cls, row: dict[str, Any]) -> AthleteResult:
         """Build a result from either ``AllResults`` or an enriched race row.
@@ -163,6 +175,7 @@ class AthleteResult:
             "season_label": _season_label(self.season),
             "discipline_name": self.discipline_name,
             "relative_score": round(self.relative_score, 1) if self.relative_score is not None else None,
+            "ski_speed": round(self.ski_speed, 1) if self.ski_speed is not None else None,
             "competition": _competition(self),
         }
 
