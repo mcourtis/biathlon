@@ -996,6 +996,7 @@ def test_standings_points_cell_formatter_keeps_leader_points_plain(monkeypatch):
 def test_render_startlist_analysis_merges_u23_wc_rows_from_full_standings(
     monkeypatch, capsys
 ):
+    monkeypatch.setattr(startlist, "_fetch_age", lambda ibu_id: (ibu_id, "-"))
     monkeypatch.setattr(
         startlist, "_get_cup_ids_for_race", lambda *_a, **_k: ("TOTAL", "DISC")
     )
