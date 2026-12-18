@@ -133,6 +133,14 @@ def write_index() -> None:
     profiles = published_profiles()
     profile_by_id = {item["athlete_id"]: item for item in profiles}
     index_json = json.dumps(profiles, ensure_ascii=True).replace("</", "<\\/")
+    schedule_events = []
+    schedule_path = DATA / "schedule.json"
+    if schedule_path.exists():
+        try:
+            schedule_payload = json.loads(schedule_path.read_text(encoding="utf-8"))
+            schedule_events = schedule_payload.get("events") or []
+        except (json.JSONDecodeError, OSError, AttributeError):
+            schedule_events = []
 
     featured_ids = ("BTNZL12505200201", "BTITA20402199501")
     featured_cards = []
@@ -186,6 +194,21 @@ def write_index() -> None:
                 f'<section class="panel"><h2>{label} · Overall points</h2><ol class="preview">{"".join(items) if items else "<li><span>No standings snapshot</span></li>"}</ol></section>'
         )
 
+    schedule_rows = []
+    for event in sorted(schedule_events, key=lambda item: str(item.get("StartDate") or item.get("FirstCompetitionDate") or "")):
+        start = str(event.get("StartDate") or event.get("FirstCompetitionDate") or "")
+        date = escape(start[:10] if len(start) >= 10 else "TBD")
+        label = escape(str(event.get("Description") or event.get("ShortDescription") or event.get("Organizer") or "Event"))
+        venue = escape(str(event.get("Organizer") or event.get("Nat") or event.get("Nation") or ""))
+        schedule_rows.append(f"<tr><td>{date}</td><td>{label}</td><td>{venue}</td></tr>")
+    schedule_html = (
+        '<section class="panel schedule"><h2>Current-season schedule</h2>'
+        '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Venue</th></tr></thead><tbody>'
+        + "".join(schedule_rows)
+        + '</tbody></table></div></section>'
+        if schedule_rows
+        else '<section class="panel schedule"><h2>Current-season schedule</h2><p class="muted">Schedule unavailable</p></section>'
+    )
     athlete_links = "".join(
         f'<li><a href="{escape(item["url"], quote=True)}">{escape(item["name"])}</a></li>'
         for item in profiles
@@ -195,10 +218,11 @@ def write_index() -> None:
 <title>BiaStats | The numbers behind biathlon</title>
 <style>
 :root {{ color-scheme:light; --bg:#F4F7F8; --panel:#FFF; --text:#17252D; --muted:#63747C; --line:#D7E1E5; --accent:#087E8B }}
-* {{ box-sizing:border-box }} body {{ margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,sans-serif }} main {{ max-width:1000px; margin:auto; padding:48px 20px }} h1,h2,p{{margin:0}} .site-footer{{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}} .site-footer a{{color:var(--text)}} h1 {{ font-size:clamp(32px,7vw,56px); line-height:1; letter-spacing:-.05em }} .tagline{{margin-top:8px;color:var(--muted);font-size:18px}} h2{{font-size:18px;margin-bottom:12px}} .muted {{ color:var(--muted) }} .panel{{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}} a{{color:inherit}} .topnav{{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 20px}} .topnav a{{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;background:var(--panel)}} .topnav .ibu-link{{margin-left:auto;display:inline-flex;align-items:center;gap:6px}} .topnav .ibu-logo{{width:24px;height:24px;object-fit:contain}} .featured{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}} .featured-card>a{{display:grid;grid-template-columns:72px 1fr;grid-template-rows:auto auto;column-gap:12px;padding:12px;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:12px}} .featured-card strong{{align-self:end}} .featured-card>a>span:last-child{{color:var(--muted);font-size:13px}} .photo-wrap{{grid-row:1/3;position:relative;width:72px;height:72px}} .photo-wrap img,.fallback{{width:72px;height:72px;border-radius:50%}} .photo-wrap img{{position:absolute;left:0;top:0;object-fit:cover;border:2px solid var(--accent);background:var(--line)}} .fallback{{display:grid;place-items:center;background:var(--accent);color:white;font-weight:700}} .previews{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}} .preview{{list-style:none;padding:0;margin:0}} .preview li{{display:grid;grid-template-columns:32px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}} .rank{{color:var(--muted);text-align:right}} .athlete{{display:grid}} .athlete small{{color:var(--muted)}} .search{{margin:24px 0}} .search input{{width:min(420px,100%);padding:9px;border:1px solid var(--line);border-radius:8px}} #athlete-index{{list-style:none;padding:8px 0;margin:0}} #athlete-index li{{padding:4px 0}} @media(max-width:650px){{.featured,.previews{{grid-template-columns:1fr}}}}
+* {{ box-sizing:border-box }} body {{ margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,sans-serif }} main {{ max-width:1000px; margin:auto; padding:48px 20px }} h1,h2,p{{margin:0}} .site-footer{{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}} .site-footer a{{color:var(--text)}} h1 {{ font-size:clamp(32px,7vw,56px); line-height:1; letter-spacing:-.05em }} .tagline{{margin-top:8px;color:var(--muted);font-size:18px}} h2{{font-size:18px;margin-bottom:12px}} .muted {{ color:var(--muted) }} .panel{{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}} a{{color:inherit}} .topnav{{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 20px}} .topnav a{{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;background:var(--panel)}} .topnav .ibu-link{{margin-left:auto;display:inline-flex;align-items:center;gap:6px}} .topnav .ibu-logo{{width:24px;height:24px;object-fit:contain}} .featured{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}} .featured-card>a{{display:grid;grid-template-columns:72px 1fr;grid-template-rows:auto auto;column-gap:12px;padding:12px;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:12px}} .featured-card strong{{align-self:end}} .featured-card>a>span:last-child{{color:var(--muted);font-size:13px}} .photo-wrap{{grid-row:1/3;position:relative;width:72px;height:72px}} .photo-wrap img,.fallback{{width:72px;height:72px;border-radius:50%}} .photo-wrap img{{position:absolute;left:0;top:0;object-fit:cover;border:2px solid var(--accent);background:var(--line)}} .fallback{{display:grid;place-items:center;background:var(--accent);color:white;font-weight:700}} .previews{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}} .preview{{list-style:none;padding:0;margin:0}} .preview li{{display:grid;grid-template-columns:32px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}} .rank{{color:var(--muted);text-align:right}} .athlete{{display:grid}} .athlete small{{color:var(--muted)}} .schedule{{margin:24px 0}} .schedule table{{border-collapse:collapse;width:100%}} .schedule th,.schedule td{{text-align:left;padding:8px;border-bottom:1px solid var(--line)}} .schedule th{{color:var(--muted);font-weight:500}} .table-wrap{{overflow-x:auto}} .search{{margin:24px 0}} .search input{{width:min(420px,100%);padding:9px;border:1px solid var(--line);border-radius:8px}} #athlete-index{{list-style:none;padding:8px 0;margin:0}} #athlete-index li{{padding:4px 0}} @media(max-width:650px){{.featured,.previews{{grid-template-columns:1fr}}}}
 </style></head><body><main><header class="topnav" aria-label="Site links"><nav><a href="rankings-demo.html">Rankings</a></nav><a class="ibu-link" href="https://www.biathlonworld.com/" target="_blank" rel="noopener noreferrer"><img class="ibu-logo" src="data/IBU_official_logo.svg" alt="" aria-hidden="true"><span>Official IBU Site</span></a></header><h1>BiaStats</h1><p class="tagline">The numbers behind biathlon.</p>
 <section><h2>Featured athletes</h2><div class="featured">{''.join(featured_cards)}</div></section>
 <section class="previews">{''.join(preview_sections)}</section>
+{schedule_html}
 <section class="search panel"><h2>Published athlete profiles</h2><label for="athlete-search" class="muted">Search name or IBU ID</label><input id="athlete-search" type="search" autocomplete="off"><ul id="athlete-index">{athlete_links}</ul><p id="no-profiles" class="muted" hidden>No published athlete profiles found</p></section>
 <script>const ATHLETES={index_json};const input=document.querySelector('#athlete-search'),list=document.querySelector('#athlete-index'),empty=document.querySelector('#no-profiles');input.addEventListener('input',()=>{{const q=input.value.toLowerCase().trim();let visible=0;[...list.querySelectorAll('li')].forEach((item,index)=>{{const athlete=ATHLETES[index];const match=!q||`${{athlete.name}} ${{athlete.athlete_id}} ${{athlete.nationality}}`.toLowerCase().includes(q);item.hidden=!match;if(match)visible++}});empty.hidden=visible!==0}});</script>
 </main><footer class="site-footer">Unofficial, non-commercial fan site; not affiliated with or endorsed by the IBU. <a href="https://github.com/mcourtis/biathlon" target="_blank" rel="noopener noreferrer">View source on GitHub</a>.</footer></body></html>"""

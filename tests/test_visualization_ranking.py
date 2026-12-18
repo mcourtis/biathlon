@@ -87,6 +87,48 @@ def test_failed_standings_refresh_retains_existing_snapshot(tmp_path, monkeypatc
     assert "incomplete men standings refresh" in capsys.readouterr().err
 
 
+def test_incomplete_refresh_repairs_missing_age_in_cached_standings(tmp_path, monkeypatch):
+    target = tmp_path / "standings" / "2627" / "men.json"
+    target.parent.mkdir(parents=True)
+    rows = [
+        {"athlete_id": f"A{i}", "name": f"Athlete {i}", "rank": i, "age": "25"}
+        for i in range(1, 6)
+    ]
+    rows.append({
+        "athlete_id": "BTNOR12808200301",
+        "name": "FREY Isak Leknes",
+        "rank": 19,
+        "age": None,
+    })
+    target.write_text(json.dumps({"rows": rows}), encoding="utf-8")
+    monkeypatch.setattr(ranking, "get_current_season_id", lambda: "2627")
+    monkeypatch.setattr(ranking, "season_ids", lambda current: [current])
+    monkeypatch.setattr(ranking, "_official", lambda gender, season: ([], False))
+    monkeypatch.setattr(ranking, "_form", lambda gender, limit: {})
+    monkeypatch.setattr(
+        ranking,
+        "_prefetch_ages",
+        lambda ids, season, gender: {"BTNOR12808200301": "23"},
+    )
+    monkeypatch.setattr(ranking, "get_events", lambda season, level: [])
+    monkeypatch.setattr(
+        ranking,
+        "profile_from_api",
+        lambda athlete_id: type("Profile", (), {"as_dict": lambda self: {"name": athlete_id}})(),
+    )
+
+    snapshot = ranking.build_standings_cache(tmp_path)
+
+    repaired = next(
+        row
+        for row in snapshot["men"]["official"]
+        if row["athlete_id"] == "BTNOR12808200301"
+    )
+    persisted = json.loads(target.read_text(encoding="utf-8"))
+    assert repaired["age"] == "23"
+    assert persisted["rows"][-1]["age"] == "23"
+
+
 def test_analytics_failure_preserves_race_results(monkeypatch):
     monkeypatch.setattr(repository, "get_race_results", lambda race_id: {
         "Results": [{"IBUId": "A", "Nat": "GBR"}],
@@ -143,6 +185,23 @@ def test_ranking_demo_uses_safe_search_buttons_and_combined_measurements(tmp_pat
     assert "new Set()" in html
 
 
+def test_build_standings_cache_writes_current_schedule(tmp_path, monkeypatch):
+    monkeypatch.setattr(ranking, "get_current_season_id", lambda: "2425")
+    monkeypatch.setattr(ranking, "season_ids", lambda current: [current])
+    monkeypatch.setattr(ranking, "_official", lambda gender, season: ([], True))
+    monkeypatch.setattr(ranking, "_form", lambda gender, limit: {})
+    monkeypatch.setattr(ranking, "get_events", lambda season, level: [{
+        "StartDate": "2024-11-30",
+        "Description": "Kontiolahti",
+    }])
+
+    ranking.build_standings_cache(tmp_path)
+
+    schedule = json.loads((tmp_path / "schedule.json").read_text(encoding="utf-8"))
+    assert schedule["season_id"] == "2425"
+    assert schedule["events"][0]["Description"] == "Kontiolahti"
+
+
 def test_cached_athletes_discovers_only_nested_profile_html(tmp_path):
     profiles = tmp_path / "profiles"
     profiles.mkdir()
@@ -184,3 +243,8 @@ def test_ranking_demo_static_search_links_to_published_profiles(tmp_path):
     assert "Search published athlete profiles" in html
     assert "link.href=item.url" in html
     assert "No published athlete profiles found" in html
+    assert 'id="country"' in html
+    assert 'id="age"' in html
+    assert 'value="nations"' in html
+    assert "const totals={}" in html
+    assert "athleteName(item)" in html

@@ -11,7 +11,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..api import BiathlonError, get_athlete_bio, get_cup_results, get_current_season_id
+from ..api import (
+    BiathlonError,
+    get_athlete_bio,
+    get_cup_results,
+    get_current_season_id,
+    get_events,
+)
 from ..commands.form import _compute_athletes, _fetch_form_data
 from ..commands.standings import (
     _age_on_date,
@@ -64,6 +70,27 @@ def _prefetch_ages(
         if age_text:
             ages[athlete_id] = age_text
     return ages
+
+
+def _fill_missing_ages(
+    rows: list[dict[str, Any]], season_id: str, gender: str
+) -> bool:
+    missing_ids = [
+        str(row.get("athlete_id"))
+        for row in rows
+        if row.get("age") in (None, "") and row.get("athlete_id")
+    ]
+    if not missing_ids:
+        return False
+    resolved_ages = _prefetch_ages(missing_ids, season_id, gender)
+    changed = False
+    for row in rows:
+        if row.get("age") in (None, ""):
+            age = resolved_ages.get(str(row.get("athlete_id")))
+            if age is not None:
+                row["age"] = age
+                changed = True
+    return changed
 
 
 def _official(
@@ -122,17 +149,10 @@ def _official(
         ),
     )
     visible = overall if limit is None else overall[:limit]
-    missing_age_ids = [
-        str(entry["athlete_id"])
-        for entry in visible
-        if entry.get("age") in (None, "")
-    ]
-    resolved_ages = _prefetch_ages(missing_age_ids, season_id, gender)
+    _fill_missing_ages(visible, season_id, gender)
     for entry in visible:
         entry["rank"] = entry["disciplines"].get("TS", {}).get("rank")
         entry["points"] = entry["disciplines"].get("TS", {}).get("points")
-        if entry.get("age") in (None, ""):
-            entry["age"] = resolved_ages.get(str(entry["athlete_id"]))
         entry["disciplines"] = {
             key: value for key, value in entry["disciplines"].items() if key != "TS"
         }
@@ -278,11 +298,23 @@ def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
                     f"warning: incomplete {gender} standings refresh for {season_id}; retaining cached snapshot",
                     file=sys.stderr,
                 )
-                rows = (
-                    json.loads(target.read_text(encoding="utf-8"))["rows"]
+                cached_snapshot = (
+                    json.loads(target.read_text(encoding="utf-8"))
                     if target.exists()
-                    else []
+                    else None
                 )
+                rows = cached_snapshot["rows"] if cached_snapshot is not None else []
+                ages_updated = _fill_missing_ages(rows, season_id, gender)
+                if cached_snapshot is not None and ages_updated:
+                    cached_snapshot["rows"] = rows
+                    target.write_text(
+                        json.dumps(
+                            cached_snapshot,
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ),
+                        encoding="utf-8",
+                    )
             snapshot[gender] = {"official": rows, "form": {}}
         snapshots[season_id] = snapshot
 
@@ -360,6 +392,28 @@ def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
     )
     (root / "athlete-index.json").write_text(
         json.dumps(profile_index, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    try:
+        schedule_events = get_events(current, 1)
+    except BiathlonError:
+        schedule_events = []
+        print(
+            f"warning: schedule refresh failed for {current}; retaining cached schedule",
+            file=sys.stderr,
+        )
+        schedule_target = root / "schedule.json"
+        if schedule_target.exists():
+            try:
+                schedule_events = json.loads(schedule_target.read_text(encoding="utf-8")).get("events", [])
+            except (OSError, json.JSONDecodeError, AttributeError):
+                schedule_events = []
+    (root / "schedule.json").write_text(
+        json.dumps(
+            {"season_id": current, "season_label": _season_label(current), "events": schedule_events},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+        encoding="utf-8"
     )
     return {
         "season_id": current,

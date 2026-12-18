@@ -74,6 +74,10 @@ def test_profile_exposes_competitions_medals_and_season_summary(tmp_path: Path):
     assert "Find athlete" in html
     assert "breakdownScale=20" in html
     assert "breakdownScale*100" in html
+    assert 'id="career-season"' in html
+    assert 'id="breakdown-style"' in html
+    assert 'id="performance-trend"' in html
+    assert "Shooting and ski speed by season" in html
 
 
 def test_placing_breakdown_can_be_filtered_by_competition_tier():
