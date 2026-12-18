@@ -128,6 +128,19 @@ class TestRenderTableMarkdown:
             "| Name | Score |\n| --- | --- |\n| Alice | 10 |\n| Bob | 9 |\n"
         )
 
+
+class TestRenderTableScalarCells:
+    def test_numeric_cells_are_rendered_as_text(self, capsys):
+        render_table(
+            ["Rank", "Points"],
+            [[1, 200]],
+            output_format="tsv",
+        )
+
+        assert capsys.readouterr().out == "Rank\tPoints\n1\t200\n"
+
+
+class TestRenderTableMarkdownEscaping:
     def test_markdown_escapes_cells_and_strips_ansi(self, capsys):
         def cell_formatter(_value: str, _row_idx: int) -> str:
             return "\033[31mA|B\nC\033[0m"

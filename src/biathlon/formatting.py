@@ -6,7 +6,7 @@ import os
 import re
 import sys
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Literal
 
 
@@ -348,8 +348,8 @@ def _pad_cell(text: str, width: int, alignment: str = "left") -> str:
 
 
 def render_table(
-    headers: list[str],
-    rows: list[list[str]],
+    headers: Sequence[str],
+    rows: Sequence[Sequence[object]],
     pretty: bool | None = None,
     row_styles: list[str] | None = None,
     row_separators: set[int] | None = None,
