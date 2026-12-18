@@ -34,7 +34,9 @@ def search_athletes(query: str) -> list[dict[str, Any]]:
     return [
         {
             "athlete_id": row.get("IBUId") or row.get("IBU_ID") or row.get("Id"),
-            "name": row.get("FullName") or row.get("Name") or " ".join(
+            "name": row.get("FullName")
+            or row.get("Name")
+            or " ".join(
                 part for part in (row.get("GivenName"), row.get("FamilyName")) if part
             ),
             "nationality": row.get("Nat") or row.get("NAT") or row.get("Nation") or "",
@@ -43,14 +45,22 @@ def search_athletes(query: str) -> list[dict[str, Any]]:
     ]
 
 
-def profile_from_api(athlete_id: str, *, season: str | None = None, level: str = "") -> AthleteProfile:
+def profile_from_api(
+    athlete_id: str, *, season: str | None = None, level: str = ""
+) -> AthleteProfile:
     """Load an athlete profile from the API's AllResults and CISBios endpoints."""
     payload = get_all_results(athlete_id)
     rows: list[dict[str, Any]] = list(payload.get("Results") or [])
     if season and season.lower() != "all":
-        rows = [r for r in rows if str(r.get("Season") or r.get("SeasonId") or "") == season]
+        rows = [
+            r for r in rows if str(r.get("Season") or r.get("SeasonId") or "") == season
+        ]
     if level:
-        rows = [r for r in rows if not r.get("Level") or str(r.get("Level")).upper() == level.upper()]
+        rows = [
+            r
+            for r in rows
+            if not r.get("Level") or str(r.get("Level")).upper() == level.upper()
+        ]
     _enrich_race_rows(athlete_id, rows)
     try:
         bio = get_athlete_bio(athlete_id)
@@ -58,13 +68,17 @@ def profile_from_api(athlete_id: str, *, season: str | None = None, level: str =
         bio = {}
     try:
         seasons = get_seasons()
+
         def season_label(item: dict[str, Any]) -> str:
             value = str(item.get("SeasonId") or item.get("Description") or "")
-            return f"{value[:2]}/{value[2:]}" if len(value) == 4 and value.isdigit() else value
+            return (
+                f"{value[:2]}/{value[2:]}"
+                if len(value) == 4 and value.isdigit()
+                else value
+            )
+
         bio["_UnderwaySeasons"] = [
-            season_label(season)
-            for season in seasons
-            if season.get("IsCurrentResults")
+            season_label(season) for season in seasons if season.get("IsCurrentResults")
         ]
     except BiathlonError:
         bio["_UnderwaySeasons"] = []
@@ -102,19 +116,47 @@ def _enrich_race_rows(athlete_id: str, rows: list[dict[str, Any]]) -> None:
             row["FieldSize"] = len(competitors)
         competition = payload.get("Competition") or {}
         event = payload.get("SportEvt") or {}
-        row.setdefault("Event", event.get("Description") or event.get("ShortDescription"))
+        row.setdefault(
+            "Event", event.get("Description") or event.get("ShortDescription")
+        )
         row.setdefault("Location", event.get("Organizer"))
-        row.setdefault("Race", competition.get("Description") or competition.get("ShortDescription"))
-        row.setdefault("Date", competition.get("StartTime") or competition.get("StartDate"))
-        athlete_row = next((r for r in competitors if str(r.get("IBUId", "")).lower() == athlete_id.lower()), None)
+        row.setdefault(
+            "Race",
+            competition.get("Description") or competition.get("ShortDescription"),
+        )
+        row.setdefault(
+            "Date", competition.get("StartTime") or competition.get("StartDate")
+        )
+        athlete_row = next(
+            (
+                r
+                for r in competitors
+                if str(r.get("IBUId", "")).lower() == athlete_id.lower()
+            ),
+            None,
+        )
         if athlete_row:
             if athlete_row.get("Nat"):
                 row["Nat"] = athlete_row["Nat"]
-            for key in ("Shootings", "ShootingTotal", "SkiRank", "SkiBehind", "CourseRank", "CourseBehind"):
+            for key in (
+                "Shootings",
+                "ShootingTotal",
+                "SkiRank",
+                "SkiBehind",
+                "CourseRank",
+                "CourseBehind",
+            ):
                 if athlete_row.get(key) not in (None, ""):
                     row[key] = athlete_row[key]
         course_rows = [r for r in course.get("Results", []) if not r.get("IsTeam")]
-        course_athlete = next((r for r in course_rows if str(r.get("IBUId", "")).lower() == athlete_id.lower()), None)
+        course_athlete = next(
+            (
+                r
+                for r in course_rows
+                if str(r.get("IBUId", "")).lower() == athlete_id.lower()
+            ),
+            None,
+        )
         if course_athlete:
             row["SkiRank"] = course_athlete.get("Rank")
             row["SkiBehind"] = course_athlete.get("Behind")

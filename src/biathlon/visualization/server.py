@@ -48,12 +48,16 @@ class ProfileService:
             if not athlete_id:
                 continue
             item = dict(item)
-            item["url"] = f"{self.public_base_url}/profile/{quote(str(athlete_id), safe='')}"
+            item["url"] = (
+                f"{self.public_base_url}/profile/{quote(str(athlete_id), safe='')}"
+            )
             results.append(item)
         return results
 
 
-def make_handler(service: ProfileService, *, allowed_origin: str = "*") -> type[BaseHTTPRequestHandler]:
+def make_handler(
+    service: ProfileService, *, allowed_origin: str = "*"
+) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = "BiathlonProfile/1.0"
 
@@ -65,7 +69,9 @@ def make_handler(service: ProfileService, *, allowed_origin: str = "*") -> type[
             self.send_header("Cache-Control", "no-store")
 
         def _json(self, status: int, payload: object) -> None:
-            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            body = json.dumps(
+                payload, ensure_ascii=False, separators=(",", ":")
+            ).encode("utf-8")
             self.send_response(status)
             self._headers("application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -102,7 +108,11 @@ def make_handler(service: ProfileService, *, allowed_origin: str = "*") -> type[
                     profile = service.profile(athlete_id)
                     with tempfile.TemporaryDirectory() as directory:
                         output = Path(directory) / "profile.html"
-                        endpoint = f"{service.public_base_url}/api/athletes" if service.public_base_url else "/api/athletes"
+                        endpoint = (
+                            f"{service.public_base_url}/api/athletes"
+                            if service.public_base_url
+                            else "/api/athletes"
+                        )
                         # Rehydrate only the normalized profile for rendering.
                         from .data import AthleteProfile, AthleteResult
 
@@ -111,7 +121,16 @@ def make_handler(service: ProfileService, *, allowed_origin: str = "*") -> type[
                             profile["name"],
                             profile.get("nationality", ""),
                             profile.get("bio", {}),
-                            [AthleteResult(**{key: row[key] for key in AthleteResult.__dataclass_fields__ if key in row}) for row in profile.get("results", [])],
+                            [
+                                AthleteResult(
+                                    **{
+                                        key: row[key]
+                                        for key in AthleteResult.__dataclass_fields__
+                                        if key in row
+                                    }
+                                )
+                                for row in profile.get("results", [])
+                            ],
                         )
                         render_html(model, output, profile_endpoint=endpoint)
                         self._html(200, output.read_text(encoding="utf-8"))
@@ -133,7 +152,9 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
         public_base_url=os.getenv("BIATHLON_PUBLIC_BASE_URL", f"http://{host}:{port}"),
     )
     allowed_origin = os.getenv("BIATHLON_ALLOWED_ORIGIN", "*")
-    server = ThreadingHTTPServer((host, port), make_handler(service, allowed_origin=allowed_origin))
+    server = ThreadingHTTPServer(
+        (host, port), make_handler(service, allowed_origin=allowed_origin)
+    )
     print(f"Biathlon profile API listening on http://{host}:{port}")
     server.serve_forever()
 

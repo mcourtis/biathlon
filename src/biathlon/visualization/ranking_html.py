@@ -7,9 +7,15 @@ from pathlib import Path
 from typing import Any
 
 
-def render_ranking_demo(rankings: dict[str, Any], athletes: list[dict[str, Any]], output: str | Path) -> Path:
-    payload = json.dumps({"rankings": rankings, "athletes": athletes}, ensure_ascii=True, separators=(",", ":")).replace("</", "<\\/")
-    document = f'''<!doctype html>
+def render_ranking_demo(
+    rankings: dict[str, Any], athletes: list[dict[str, Any]], output: str | Path
+) -> Path:
+    payload = json.dumps(
+        {"rankings": rankings, "athletes": athletes},
+        ensure_ascii=True,
+        separators=(",", ":"),
+    ).replace("</", "<\\/")
+    document = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Biathlon rankings demo</title>
 <style>
 :root {{ color-scheme:light; --bg:#F4F7F8; --panel:#FFF; --text:#17252D; --muted:#63747C; --line:#D7E1E5; --accent:#087E8B; --gold:#D9A441; --blue:#2D6CDF; --red:#D95D39 }}
@@ -57,7 +63,7 @@ function render(){{
 }}
 const countrySelect=document.querySelector('#country'); const countryValues=new Set(); Object.values(rankings.seasons||{{}}).forEach(snapshot=>['men','women'].forEach(key=>{{(snapshot[key]?.official||[]).forEach(item=>{{if(item.nationality)countryValues.add(String(item.nationality).toUpperCase())}})}})); [...countryValues].sort().forEach(code=>countrySelect.add(new Option(code,code)));
 seasonSelect.addEventListener('change',event=>{{seasonId=event.target.value;render()}});document.querySelector('#gender').addEventListener('change',event=>{{gender=event.target.value;render()}});document.querySelector('#view').addEventListener('change',event=>{{view=event.target.value;render()}});document.querySelector('#form-mode').addEventListener('change',event=>{{formMode=event.target.value;render()}});countrySelect.addEventListener('change',event=>{{country=event.target.value;render()}});document.querySelector('#age').addEventListener('change',event=>{{age=event.target.value;render()}});document.querySelector('#search').addEventListener('submit',event=>{{event.preventDefault();const q=document.querySelector('#query').value.toLowerCase().trim(),container=document.querySelector('#search-results'),seen=new Set(),matches=athletes.filter(item=>item.url&&`${{item.name}} ${{item.athlete_id}} ${{item.nationality}}`.toLowerCase().includes(q)&&!seen.has(item.athlete_id)&&seen.add(item.athlete_id)).slice(0,10);container.replaceChildren();if(!matches.length){{const message=document.createElement('span');message.className='muted';message.textContent='No published athlete profiles found';container.append(message);return}}matches.forEach(item=>{{const link=document.createElement('a');link.href=item.url;link.textContent=`${{item.name}} · ${{item.nationality}}`;container.append(link)}})}});render();
-</script></body></html>'''
+</script></body></html>"""
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(document, encoding="utf-8")

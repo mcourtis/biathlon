@@ -38,7 +38,9 @@ def _prefetch_ages(
     athlete_ids: list[str], season_id: str, gender: str
 ) -> dict[str, str]:
     """Resolve ranking ages from standings values or athlete bios."""
-    unique_ids = list(dict.fromkeys(athlete_id for athlete_id in athlete_ids if athlete_id))
+    unique_ids = list(
+        dict.fromkeys(athlete_id for athlete_id in athlete_ids if athlete_id)
+    )
     if not unique_ids:
         return {}
 
@@ -72,9 +74,7 @@ def _prefetch_ages(
     return ages
 
 
-def _fill_missing_ages(
-    rows: list[dict[str, Any]], season_id: str, gender: str
-) -> bool:
+def _fill_missing_ages(rows: list[dict[str, Any]], season_id: str, gender: str) -> bool:
     missing_ids = [
         str(row.get("athlete_id"))
         for row in rows
@@ -404,16 +404,22 @@ def build_standings_cache(output: str | Path = "site/data") -> dict[str, Any]:
         schedule_target = root / "schedule.json"
         if schedule_target.exists():
             try:
-                schedule_events = json.loads(schedule_target.read_text(encoding="utf-8")).get("events", [])
+                schedule_events = json.loads(
+                    schedule_target.read_text(encoding="utf-8")
+                ).get("events", [])
             except (OSError, json.JSONDecodeError, AttributeError):
                 schedule_events = []
     (root / "schedule.json").write_text(
         json.dumps(
-            {"season_id": current, "season_label": _season_label(current), "events": schedule_events},
+            {
+                "season_id": current,
+                "season_label": _season_label(current),
+                "events": schedule_events,
+            },
             ensure_ascii=False,
             separators=(",", ":"),
         ),
-        encoding="utf-8"
+        encoding="utf-8",
     )
     return {
         "season_id": current,

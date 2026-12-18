@@ -50,8 +50,14 @@ def _competition_tier(result: AthleteResult) -> str:
     """Return the broad competition tier used by placing breakdown filters."""
     level = result.level.upper().strip()
     text = f"{result.event} {result.race}".upper()
-    junior = any(term in text or term in level for term in ("JUNIOR", "YOUTH", "JWCH", "YWCH", "YJWCH"))
-    if not junior and (level in {"WC", "WCH", "OWG"} or any(term in text for term in ("WORLD CUP", "WORLD CHAMPIONS", "OLYMPIC"))):
+    junior = any(
+        term in text or term in level
+        for term in ("JUNIOR", "YOUTH", "JWCH", "YWCH", "YJWCH")
+    )
+    if not junior and (
+        level in {"WC", "WCH", "OWG"}
+        or any(term in text for term in ("WORLD CUP", "WORLD CHAMPIONS", "OLYMPIC"))
+    ):
         return "top"
     if not junior and ("IBU CUP" in text or level in {"IBU C.", "IBU CUP"}):
         return "ibu_cup"
@@ -111,9 +117,13 @@ class AthleteResult:
         caller can add course analytics before passing rows here without
         changing the public model.
         """
-        discipline = str(_first(row, "DisciplineId", "Discipline", "Comp") or "").upper()
+        discipline = str(
+            _first(row, "DisciplineId", "Discipline", "Comp") or ""
+        ).upper()
         prone = _number(_first(row, "ProneMisses", "Prone", "ShootingProne"))
-        standing = _number(_first(row, "StandingMisses", "Standing", "ShootingStanding"))
+        standing = _number(
+            _first(row, "StandingMisses", "Standing", "ShootingStanding")
+        )
         shootings = str(row.get("Shootings") or "")
         if prone is None and standing is None and shootings:
             stages = shootings.replace(" ", "+").split("+")
@@ -131,8 +141,14 @@ class AthleteResult:
                 standing = sum(standing_stages)
                 prone_shots = len(prone_stages) * 5
                 standing_shots = len(standing_stages) * 5
-                prone_accuracy = 100 * (prone_shots - prone) / prone_shots if prone_shots else None
-                standing_accuracy = 100 * (standing_shots - standing) / standing_shots if standing_shots else None
+                prone_accuracy = (
+                    100 * (prone_shots - prone) / prone_shots if prone_shots else None
+                )
+                standing_accuracy = (
+                    100 * (standing_shots - standing) / standing_shots
+                    if standing_shots
+                    else None
+                )
             else:
                 prone_accuracy = standing_accuracy = None
         else:
@@ -154,7 +170,17 @@ class AthleteResult:
             date=str(_first(row, "Date", "StartDate", "StartTime") or "").split("T")[0],
             event=str(_first(row, "Event", "EventDescription", "SportEvent") or ""),
             location=str(_first(row, "Location", "Venue", "Place", "Organizer") or ""),
-            race=str(_first(row, "Race", "Competition", "Description", "ShortDescription", "Comp") or ""),
+            race=str(
+                _first(
+                    row,
+                    "Race",
+                    "Competition",
+                    "Description",
+                    "ShortDescription",
+                    "Comp",
+                )
+                or ""
+            ),
             discipline=discipline,
             place=_place(_first(row, "Rank", "SO", "Place", "Result")),
             ski_rank=_place(_first(row, "SkiRank", "CourseRank")),
@@ -167,15 +193,20 @@ class AthleteResult:
             field_size=int(_number(_first(row, "FieldSize", "Starters")) or 0) or None,
             level=str(row.get("Level") or ""),
             country=str(_first(row, "Nat", "Nation", "Country") or ""),
-            individual=discipline not in RELAY_DISCIPLINES and not bool(row.get("IsTeam")),
+            individual=discipline not in RELAY_DISCIPLINES
+            and not bool(row.get("IsTeam")),
         )
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self) | {
             "season_label": _season_label(self.season),
             "discipline_name": self.discipline_name,
-            "relative_score": round(self.relative_score, 1) if self.relative_score is not None else None,
-            "ski_speed": round(self.ski_speed, 1) if self.ski_speed is not None else None,
+            "relative_score": round(self.relative_score, 1)
+            if self.relative_score is not None
+            else None,
+            "ski_speed": round(self.ski_speed, 1)
+            if self.ski_speed is not None
+            else None,
             "competition": _competition(self),
         }
 
@@ -196,21 +227,75 @@ class AthleteProfile:
         specialties = []
         for discipline, rows in sorted(by_discipline.items()):
             places = [r.place for r in rows if r.place is not None]
-            specialties.append({
-                "discipline": discipline,
-                "races": len(rows),
-                "average_place": round(mean(places), 1) if places else None,
-                "wins": sum(r.place == 1 for r in rows),
-                "podiums": sum(r.place is not None and r.place <= 3 for r in rows),
-                "shooting_accuracy": round(mean([r.shooting_accuracy for r in rows if r.shooting_accuracy is not None]), 1) if any(r.shooting_accuracy is not None for r in rows) else None,
-                "ski_rank": round(mean([r.ski_rank for r in rows if r.ski_rank is not None]), 1) if any(r.ski_rank is not None for r in rows) else None,
-                "relative_score": round(mean([r.relative_score for r in rows if r.relative_score is not None]), 1) if any(r.relative_score is not None for r in rows) else None,
-                "prone_accuracy": round(mean([r.prone_accuracy for r in rows if r.prone_accuracy is not None]), 1) if any(r.prone_accuracy is not None for r in rows) else None,
-                "standing_accuracy": round(mean([r.standing_accuracy for r in rows if r.standing_accuracy is not None]), 1) if any(r.standing_accuracy is not None for r in rows) else None,
-            })
-        calendar: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+            specialties.append(
+                {
+                    "discipline": discipline,
+                    "races": len(rows),
+                    "average_place": round(mean(places), 1) if places else None,
+                    "wins": sum(r.place == 1 for r in rows),
+                    "podiums": sum(r.place is not None and r.place <= 3 for r in rows),
+                    "shooting_accuracy": round(
+                        mean(
+                            [
+                                r.shooting_accuracy
+                                for r in rows
+                                if r.shooting_accuracy is not None
+                            ]
+                        ),
+                        1,
+                    )
+                    if any(r.shooting_accuracy is not None for r in rows)
+                    else None,
+                    "ski_rank": round(
+                        mean([r.ski_rank for r in rows if r.ski_rank is not None]), 1
+                    )
+                    if any(r.ski_rank is not None for r in rows)
+                    else None,
+                    "relative_score": round(
+                        mean(
+                            [
+                                r.relative_score
+                                for r in rows
+                                if r.relative_score is not None
+                            ]
+                        ),
+                        1,
+                    )
+                    if any(r.relative_score is not None for r in rows)
+                    else None,
+                    "prone_accuracy": round(
+                        mean(
+                            [
+                                r.prone_accuracy
+                                for r in rows
+                                if r.prone_accuracy is not None
+                            ]
+                        ),
+                        1,
+                    )
+                    if any(r.prone_accuracy is not None for r in rows)
+                    else None,
+                    "standing_accuracy": round(
+                        mean(
+                            [
+                                r.standing_accuracy
+                                for r in rows
+                                if r.standing_accuracy is not None
+                            ]
+                        ),
+                        1,
+                    )
+                    if any(r.standing_accuracy is not None for r in rows)
+                    else None,
+                }
+            )
+        calendar: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
         for result in results:
-            calendar[result.season][result.event or result.location or "Unknown event"].append(result.as_dict())
+            calendar[result.season][
+                result.event or result.location or "Unknown event"
+            ].append(result.as_dict())
         return {
             "athlete_id": self.athlete_id,
             "name": self.name,
@@ -218,15 +303,24 @@ class AthleteProfile:
             "countries": country_history(self),
             "bio": self.bio,
             "results": [r.as_dict() for r in results],
-            "top_results": [r.as_dict() for r in sorted((r for r in results if r.individual), key=lambda r: r.place or 10000)[:10]],
+            "top_results": [
+                r.as_dict()
+                for r in sorted(
+                    (r for r in results if r.individual), key=lambda r: r.place or 10000
+                )[:10]
+            ],
             "latest_results": [r.as_dict() for r in results[:10]],
             "specialties": specialties,
             "season_calendar": {
-                season: [{"event": event, "races": races} for event, races in events.items()]
+                season: [
+                    {"event": event, "races": races} for event, races in events.items()
+                ]
                 for season, events in calendar.items()
             },
             "overall_positions": {
-                _season_label(item.get("Season") or item.get("Year") or item.get("SeasonId")): _place(item.get("Tot"))
+                _season_label(
+                    item.get("Season") or item.get("Year") or item.get("SeasonId")
+                ): _place(item.get("Tot"))
                 for item in (self.bio.get("WC") or [])
                 if item.get("Season") or item.get("Year") or item.get("SeasonId")
             },
@@ -237,7 +331,9 @@ class AthleteProfile:
             ),
             "underway_seasons": self.bio.get("_UnderwaySeasons") or [],
             "placing_distribution": placing_distribution(self),
-            "placing_distribution_by_competition": placing_distribution_by_competition(self),
+            "placing_distribution_by_competition": placing_distribution_by_competition(
+                self
+            ),
             "season_discipline_scores": season_discipline_scores(self),
             "achievements": achievements(self),
             "season_summary": season_summary(self),
@@ -259,17 +355,39 @@ class HeadToHead:
                 "podiums": sum(place <= 3 for place in places),
                 "races": len(places),
                 "average_place": round(mean(places), 1) if places else None,
-                "shooting_accuracy": round(mean(r.shooting_accuracy for r in rows if r.shooting_accuracy is not None), 1) if any(r.shooting_accuracy is not None for r in rows) else None,
-                "ski_rank": round(mean(r.ski_rank for r in rows if r.ski_rank is not None), 1) if any(r.ski_rank is not None for r in rows) else None,
+                "shooting_accuracy": round(
+                    mean(
+                        r.shooting_accuracy
+                        for r in rows
+                        if r.shooting_accuracy is not None
+                    ),
+                    1,
+                )
+                if any(r.shooting_accuracy is not None for r in rows)
+                else None,
+                "ski_rank": round(
+                    mean(r.ski_rank for r in rows if r.ski_rank is not None), 1
+                )
+                if any(r.ski_rank is not None for r in rows)
+                else None,
             }
-        return {"left": summary(self.left), "right": summary(self.right), "placing_trend": placing_trend(self.left, self.right)}
+
+        return {
+            "left": summary(self.left),
+            "right": summary(self.right),
+            "placing_trend": placing_trend(self.left, self.right),
+        }
 
 
-def build_athlete_profile(athlete_id: str, rows: Iterable[dict[str, Any]], bio: dict[str, Any] | None = None) -> AthleteProfile:
+def build_athlete_profile(
+    athlete_id: str, rows: Iterable[dict[str, Any]], bio: dict[str, Any] | None = None
+) -> AthleteProfile:
     bio = bio or {}
     name = str(_first(bio, "FullName", "Name") or athlete_id)
     nationality = str(_first(bio, "NAT", "Nat", "Nation", "Country") or "")
-    return AthleteProfile(athlete_id, name, nationality, bio, [AthleteResult.from_api(r) for r in rows])
+    return AthleteProfile(
+        athlete_id, name, nationality, bio, [AthleteResult.from_api(r) for r in rows]
+    )
 
 
 def placing_trend(*profiles: AthleteProfile) -> list[dict[str, Any]]:
@@ -278,7 +396,13 @@ def placing_trend(*profiles: AthleteProfile) -> list[dict[str, Any]]:
         for result in profile.results:
             if result.season and result.place is not None:
                 grouped[result.season][profile.name].append(result.place)
-    return [{"season": season, **{name: round(mean(places), 1) for name, places in values.items()}} for season, values in sorted(grouped.items())]
+    return [
+        {
+            "season": season,
+            **{name: round(mean(places), 1) for name, places in values.items()},
+        }
+        for season, values in sorted(grouped.items())
+    ]
 
 
 def compare_athletes(left: AthleteProfile, right: AthleteProfile) -> HeadToHead:
@@ -287,10 +411,17 @@ def compare_athletes(left: AthleteProfile, right: AthleteProfile) -> HeadToHead:
 
 def placing_distribution(profile: AthleteProfile) -> dict[str, dict[str, int]]:
     """Return season-by-season placing buckets for stacked charts."""
-    buckets = {"1": lambda p: p == 1, "2–3": lambda p: 2 <= p <= 3,
-               "4–10": lambda p: 4 <= p <= 10, "11–20": lambda p: 11 <= p <= 20,
-               "21–40": lambda p: 21 <= p <= 40, "41+": lambda p: p >= 41}
-    output: dict[str, dict[str, int]] = defaultdict(lambda: {name: 0 for name in buckets})
+    buckets = {
+        "1": lambda p: p == 1,
+        "2–3": lambda p: 2 <= p <= 3,
+        "4–10": lambda p: 4 <= p <= 10,
+        "11–20": lambda p: 11 <= p <= 20,
+        "21–40": lambda p: 21 <= p <= 40,
+        "41+": lambda p: p >= 41,
+    }
+    output: dict[str, dict[str, int]] = defaultdict(
+        lambda: {name: 0 for name in buckets}
+    )
     for result in profile.results:
         if not result.season or result.place is None:
             continue
@@ -301,11 +432,18 @@ def placing_distribution(profile: AthleteProfile) -> dict[str, dict[str, int]]:
     return dict(output)
 
 
-def placing_distribution_by_competition(profile: AthleteProfile) -> dict[str, dict[str, dict[str, int]]]:
+def placing_distribution_by_competition(
+    profile: AthleteProfile,
+) -> dict[str, dict[str, dict[str, int]]]:
     """Return placing buckets by season and competition tier."""
-    bucket_matches = (("1", lambda p: p == 1), ("2–3", lambda p: 2 <= p <= 3),
-                     ("4–10", lambda p: 4 <= p <= 10), ("11–20", lambda p: 11 <= p <= 20),
-                     ("21–40", lambda p: 21 <= p <= 40), ("41+", lambda p: p >= 41))
+    bucket_matches = (
+        ("1", lambda p: p == 1),
+        ("2–3", lambda p: 2 <= p <= 3),
+        ("4–10", lambda p: 4 <= p <= 10),
+        ("11–20", lambda p: 11 <= p <= 20),
+        ("21–40", lambda p: 21 <= p <= 40),
+        ("41+", lambda p: p >= 41),
+    )
     output: dict[str, defaultdict[str, dict[str, int]]] = {
         tier: defaultdict(lambda: {name: 0 for name, _ in bucket_matches})
         for tier in ("top", "ibu_cup", "other")
@@ -327,33 +465,48 @@ def season_discipline_scores(profile: AthleteProfile) -> list[dict[str, Any]]:
         discipline = result.discipline.upper()
         if not result.individual or discipline not in {"IN", "SI", "SP", "PU", "MS"}:
             continue
-        grouped[(result.season, "IN" if discipline == "SI" else discipline)].append(result)
+        grouped[(result.season, "IN" if discipline == "SI" else discipline)].append(
+            result
+        )
         grouped[(result.season, "ALL")].append(result)
     output = []
     for (season, discipline), rows in sorted(grouped.items()):
         places = [r.place for r in rows if r.place is not None]
         scores = [r.relative_score for r in rows if r.relative_score is not None]
-        output.append({
-            "season": _season_label(season),
-            "discipline": discipline,
-            "races": len(rows),
-            "average_place": round(mean(places), 1) if places else None,
-            "score": round(mean(scores), 1) if scores else None,
-        })
+        output.append(
+            {
+                "season": _season_label(season),
+                "discipline": discipline,
+                "races": len(rows),
+                "average_place": round(mean(places), 1) if places else None,
+                "score": round(mean(scores), 1) if scores else None,
+            }
+        )
     return output
 
 
 def achievements(profile: AthleteProfile) -> dict[str, Any]:
     """Return compact career highlights for the profile overview."""
     podiums = profile.bio.get("Podiums") or {}
-    medals = {scope: {medal: 0 for medal in ("gold", "silver", "bronze")} for scope in ("OWG", "WCH", "WC")}
+    medals = {
+        scope: {medal: 0 for medal in ("gold", "silver", "bronze")}
+        for scope in ("OWG", "WCH", "WC")
+    }
     olympic_medals = 0
     career_totals: set[str] = set()
     for key, value in podiums.items():
         key_text = str(key)
-        scope = next((name for name in ("OWG", "WCH", "WC") if key_text.startswith(f"{name}_")), None)
+        scope = next(
+            (name for name in ("OWG", "WCH", "WC") if key_text.startswith(f"{name}_")),
+            None,
+        )
         suffix = {"_G": "gold", "_S": "silver", "_B": "bronze"}
-        if scope and "_O_" not in key_text and key_text.endswith("_P") and _number(value) is not None:
+        if (
+            scope
+            and "_O_" not in key_text
+            and key_text.endswith("_P")
+            and _number(value) is not None
+        ):
             career_totals.add(scope)
         if scope and "_O_" not in key_text:
             for ending, medal in suffix.items():
@@ -376,14 +529,23 @@ def achievements(profile: AthleteProfile) -> dict[str, Any]:
     world_championship_podiums = sum(medals["WCH"].values())
     wins: dict[str, int] = defaultdict(int)
     for result in profile.results:
-        if result.individual and result.place == 1 and result.level.upper() == "WC" and result.discipline in {"IN", "SI", "SP", "PU", "MS"}:
+        if (
+            result.individual
+            and result.place == 1
+            and result.level.upper() == "WC"
+            and result.discipline in {"IN", "SI", "SP", "PU", "MS"}
+        ):
             wins["IN" if result.discipline == "SI" else result.discipline] += 1
     return {
         "olympic_medals": olympic_medals,
         "world_championship_podiums": world_championship_podiums,
         "medals": medals,
         "world_cup_wins": [
-            {"discipline": discipline, "name": DISCIPLINE_NAMES.get(discipline, discipline), "wins": count}
+            {
+                "discipline": discipline,
+                "name": DISCIPLINE_NAMES.get(discipline, discipline),
+                "wins": count,
+            }
             for discipline, count in sorted(wins.items())
         ],
     }
@@ -398,15 +560,20 @@ def season_summary(profile: AthleteProfile) -> list[dict[str, Any]]:
     output = []
     for season, rows in sorted(grouped.items(), reverse=True):
         places = [r.place for r in rows if r.place is not None]
-        output.append({
-            "season": _season_label(season),
-            "races": len(rows),
-            "wins": sum(place == 1 for place in places),
-            "podiums": sum(place <= 3 for place in places),
-            "top_tens": sum(place <= 10 for place in places),
-            "best_place": min(places) if places else None,
-            "competitions": {scope: sum(_competition(r) == scope for r in rows) for scope in ("WC", "WCH", "OWG")},
-        })
+        output.append(
+            {
+                "season": _season_label(season),
+                "races": len(rows),
+                "wins": sum(place == 1 for place in places),
+                "podiums": sum(place <= 3 for place in places),
+                "top_tens": sum(place <= 10 for place in places),
+                "best_place": min(places) if places else None,
+                "competitions": {
+                    scope: sum(_competition(r) == scope for r in rows)
+                    for scope in ("WC", "WCH", "OWG")
+                },
+            }
+        )
     return output
 
 

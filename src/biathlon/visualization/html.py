@@ -10,17 +10,27 @@ from typing import Any
 from .data import AthleteProfile, HeadToHead
 
 
-def render_html(profile: AthleteProfile, output: str | Path, comparison: HeadToHead | None = None, profile_endpoint: str | None = None) -> Path:
+def render_html(
+    profile: AthleteProfile,
+    output: str | Path,
+    comparison: HeadToHead | None = None,
+    profile_endpoint: str | None = None,
+) -> Path:
     """Write a responsive, dependency-free athlete dashboard and return its path."""
     data: dict[str, Any] = {"profile": profile.as_dict()}
     if comparison:
         data["comparison"] = comparison.as_dict()
-        data["comparison_profiles"] = [comparison.left.as_dict(), comparison.right.as_dict()]
+        data["comparison_profiles"] = [
+            comparison.left.as_dict(),
+            comparison.right.as_dict(),
+        ]
     if profile_endpoint:
         data["profile_endpoint"] = profile_endpoint
-    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=True).replace("</", "<\\/")
+    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=True).replace(
+        "</", "<\\/"
+    )
     title = escape(profile.name)
-    document = f'''<!doctype html>
+    document = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · Biathlon profile</title>
 <style>
@@ -75,7 +85,7 @@ function markActiveSeason() {{ const underway=p.underway_seasons||[p.active_seas
 let latestSearch=0;
 if(DATA.profile_endpoint){{const search=document.querySelector('#athlete-search'), query=document.querySelector('#athlete-query'), matches=document.querySelector('#athlete-matches'); search.hidden=false; search.addEventListener('submit',async event=>{{event.preventDefault();const requestId=++latestSearch,term=query.value.trim();if(!term){{matches.textContent='';return}}matches.textContent='Searching…';try{{const separator=DATA.profile_endpoint.includes('?')?'&':'?';const response=await fetch(DATA.profile_endpoint+separator+'q='+encodeURIComponent(term));const payload=await response.json();if(requestId!==latestSearch)return;const found=payload.results||payload;matches.replaceChildren();if(!found.length){{matches.textContent='No athletes found';return}}found.slice(0,8).forEach(item=>{{const button=document.createElement('button'),destination=item.url||('?athlete='+encodeURIComponent(item.athlete_id||item.IBUId));button.type='button';button.textContent=`${{item.name||item.Name||item.FullName||item.athlete_id||item.IBUId}} ${{item.nationality||item.NAT||''}}`;button.addEventListener('click',()=>{{try{{const endpoint=new URL(DATA.profile_endpoint,window.location.href),target=new URL(destination,window.location.href);if(!['http:','https:'].includes(target.protocol)||target.username||target.password||![window.location.origin,endpoint.origin].includes(target.origin))return;window.location.assign(target.href)}}catch(error){{return}}}});matches.append(button)}})}}catch(error){{if(requestId===latestSearch)matches.textContent='Search unavailable';}}}});}}
 if(DATA.comparison){{const h=DATA.comparison,left=h.left,right=h.right;document.querySelector('#h2h').innerHTML=`<section class="panel"><h2>Head-to-head</h2><div class="table-wrap"><table><thead><tr><th>Metric</th><th>${{esc(left.name)}}</th><th>${{esc(right.name)}}</th></tr></thead><tbody>${{[['Races',left.races,right.races],['Wins',left.wins,right.wins],['Podiums',left.podiums,right.podiums],['Average place',left.average_place??'—',right.average_place??'—'],['Shooting accuracy',left.shooting_accuracy==null?'—':left.shooting_accuracy+'%',right.shooting_accuracy==null?'—':right.shooting_accuracy+'%'],['Average ski rank',left.ski_rank??'—',right.ski_rank??'—']].map(x=>`<tr><td>${{esc(x[0])}}</td><td>${{esc(x[1])}}</td><td>${{esc(x[2])}}</td></tr>`).join('')}}</tbody></table></div></section>`}}
-</script><footer class="site-footer">Unofficial, non-commercial fan site; not affiliated with or endorsed by the IBU. <a href="https://github.com/mcourtis/biathlon" target="_blank" rel="noopener noreferrer">View source on GitHub</a>.</footer></body></html>'''
+</script><footer class="site-footer">Unofficial, non-commercial fan site; not affiliated with or endorsed by the IBU. <a href="https://github.com/mcourtis/biathlon" target="_blank" rel="noopener noreferrer">View source on GitHub</a>.</footer></body></html>"""
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(document, encoding="utf-8")
