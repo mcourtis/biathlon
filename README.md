@@ -38,7 +38,8 @@ pip install -e .
 
 ## Releases
 
-CI runs on every push and pull request to `main`.
+CI runs on every push and pull request to `main`. PRs test Python 3.9 and 3.13;
+the full Python 3.9-3.13 matrix runs weekly and on manual dispatch.
 Publishing to PyPI and creating a GitHub release only happen when a version tag is pushed.
 
 Create a release:

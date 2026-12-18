@@ -35,7 +35,13 @@ biathlon = "biathlon.cli:main"
 biathlon-profile-server = "biathlon.visualization.server:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "ruff>=0.4", "mypy>=1.0"]
+dev = [
+    "pytest==8.4.2; python_version < '3.10'",
+    "pytest==9.2.0; python_version >= '3.10'",
+    "ruff==0.17.7",
+    "mypy==1.19.1; python_version < '3.10'",
+    "mypy==2.5.0; python_version >= '3.10'",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -54,6 +60,9 @@ markers = [
 
 [tool.ruff]
 src = ["src"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 
 [tool.mypy]
 packages = ["biathlon"]
